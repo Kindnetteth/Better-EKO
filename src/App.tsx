@@ -84,9 +84,16 @@ function App() {
     // onCloseRequested issues after this handler resolves. Two consequences, both load-bearing:
     // the capability must permit `core:window:allow-destroy`, and this handler must never
     // throw — a rejection skips destroy and the red traffic light does nothing at all.
-    const unlistenClose = win.onCloseRequested(() => {
+    //
+    // Closing the main window HIDES it (macOS music-player behaviour): playback carries on,
+    // and the Dock icon / Window ▸ EKO bring it straight back (RunEvent::Reopen in lib.rs).
+    // Destroying it — the old behaviour — left a playing app with no window to reopen.
+    // ⌘Q still quits.
+    const unlistenClose = win.onCloseRequested((event) => {
       try {
+        event.preventDefault();
         saveState();
+        void win.hide();
       } catch {
         /* never block the close on a failed save */
       }

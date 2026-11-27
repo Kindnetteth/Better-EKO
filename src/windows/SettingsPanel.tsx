@@ -241,9 +241,11 @@ function AnalyzerSection() {
   const colors = useSettingsStore((s) => s.spectrumColors);
   const slope = useSettingsStore((s) => s.spectrumSlope);
   const peaks = useSettingsStore((s) => s.spectrumPeaks);
+  const style = useSettingsStore((s) => s.spectrumStyle);
+  const target = useSettingsStore((s) => s.loudnessTarget);
   const set = useSettingsStore((s) => s.set);
   return (
-    <Section title="Spectrum analyzer">
+    <Section title="Meters">
       <Row
         label="Colors"
         hint="Split colors lows (below 250 Hz) red, mids green and highs (above 4 kHz) blue."
@@ -271,6 +273,33 @@ function AnalyzerSection() {
             ["4.5", "4.5 dB/oct"],
           ]}
           onChange={(v) => set("spectrumSlope", Number(v) as 0 | 3 | 4.5)}
+        />
+      </Row>
+      <Row label="Style">
+        <Seg
+          label="Analyzer style"
+          value={style}
+          options={[
+            ["bars", "Bars"],
+            ["line", "Line"],
+          ]}
+          onChange={(v) => set("spectrumStyle", v)}
+        />
+      </Row>
+      <Row
+        label="Loudness target"
+        hint="Marker on the Loudness view. −14 streaming, −16 Apple Music / podcasts, −23 EBU R128 broadcast, −9 loud masters."
+      >
+        <Seg
+          label="Loudness target"
+          value={String(target) as "-9" | "-14" | "-16" | "-23"}
+          options={[
+            ["-9", "−9"],
+            ["-14", "−14"],
+            ["-16", "−16"],
+            ["-23", "−23"],
+          ]}
+          onChange={(v) => set("loudnessTarget", Number(v) as -9 | -14 | -16 | -23)}
         />
       </Row>
       <Row label="Peak hold" hint="Holds each band's peak for one second.">

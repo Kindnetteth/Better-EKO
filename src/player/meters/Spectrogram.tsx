@@ -43,7 +43,7 @@ const LUT: Uint8ClampedArray = (() => {
 
 export function Spectrogram() {
   const buf = useRef<HTMLCanvasElement | null>(null);
-  const lastFrame = useRef<number[] | null>(null);
+  const lastSeq = useRef(-1);
   useEffect(() => nativeEngine.useSpectrumFeed(), []);
 
   const ref = useCanvasLoop(({ ctx, w, h, ink }) => {
@@ -64,14 +64,19 @@ export function Spectrogram() {
     const octx = off.getContext("2d")!;
     const ps = usePlayerStore.getState();
     const frame = ps.engineActive ? nativeEngine.getSpectrum() : [];
-    // Only scroll when a new analysis frame arrived (the feed updates ~30×/s).
-    if (frame.length && frame !== lastFrame.current) {
-      lastFrame.current = frame;
+    // Scroll by the number of analysis frames that arrived (~30/s), not by redraws, so the
+    // time axis stays correct even when the display redraws slowly.
+    const seq = nativeEngine.getSpectrumSeq();
+    const fresh =
+      lastSeq.current < 0 ? 1 : Math.min(seq - lastSeq.current, Math.ceil(pw / PX_PER_FRAME));
+    lastSeq.current = seq;
+    if (frame.length && fresh > 0) {
+      const step = PX_PER_FRAME * fresh;
       const slope = useSettingsStore.getState().spectrumSlope;
       const hi = Math.min(HI, (ps.engineInfo?.rate ?? 44100) / 2);
       const span = Math.log(hi / LO);
-      octx.drawImage(off, -PX_PER_FRAME, 0);
-      const col = octx.createImageData(PX_PER_FRAME, ph);
+      octx.drawImage(off, -step, 0);
+      const col = octx.createImageData(step, ph);
       const n = frame.length;
       for (let y = 0; y < ph; y++) {
         const f = LO * Math.exp(((ph - 1 - y) / (ph - 1)) * span);
@@ -79,15 +84,15 @@ export function Spectrogram() {
         const db = frame[b] + slope * Math.log2(f / 1000);
         const t = (db - RANGE_BOTTOM) / (RANGE_TOP - RANGE_BOTTOM);
         const li = Math.round(Math.min(1, Math.max(0, t)) * 255) * 3;
-        for (let x = 0; x < PX_PER_FRAME; x++) {
-          const p = (y * PX_PER_FRAME + x) * 4;
+        for (let x = 0; x < step; x++) {
+          const p = (y * step + x) * 4;
           col.data[p] = LUT[li];
           col.data[p + 1] = LUT[li + 1];
           col.data[p + 2] = LUT[li + 2];
           col.data[p + 3] = 255;
         }
       }
-      octx.putImageData(col, pw - PX_PER_FRAME, 0);
+      octx.putImageData(col, pw - step, 0);
     }
 
     ctx.clearRect(0, 0, w, h);

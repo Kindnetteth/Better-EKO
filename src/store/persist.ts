@@ -158,12 +158,27 @@ export async function restoreState() {
 /** Subscribe to both stores and persist (debounced). Returns an unsubscribe fn. */
 export function startAutosave(): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // Max wait: playback ticks the store ~8×/s, which keeps resetting the debounce, so without
+  // this nothing would be saved while music plays — and closing the window no longer quits,
+  // so ⌘Q mid-playback would lose the session. Save at least every 10 s.
+  let firstPending = 0;
   const schedule = () => {
+    const now = Date.now();
+    if (!timer) firstPending = now;
+    else if (now - firstPending > 10_000) {
+      clearTimeout(timer);
+      timer = null;
+      saveState();
+      return;
+    }
     if (timer) clearTimeout(timer);
     // 2500 ms debounce: the poll fires ~8×/sec updating currentTime; serialising the full
     // tracks array on every tick wastes CPU. Structural changes (track add/remove, EQ, etc.)
     // still land within a few seconds rather than the old 400 ms.
-    timer = setTimeout(saveState, 2500);
+    timer = setTimeout(() => {
+      timer = null;
+      saveState();
+    }, 2500);
   };
   const u1 = usePlayerStore.subscribe(schedule);
   const u2 = useUiStore.subscribe(schedule);

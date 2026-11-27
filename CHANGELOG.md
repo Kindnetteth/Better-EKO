@@ -27,6 +27,12 @@ Everything below reflects what has been built and verified to compile and run.
   gridlines. Settings ▸ Audio: mono or split-band colours (lows red, mids green, highs blue),
   slope (0 / 3 / 4.5 dB/oct) and peak hold.
 - History: *Add to Library* in the right-click menu for local tracks.
+- **Meters** measured on what the output plays (after EQ and ReplayGain, before volume):
+  Spectrum (bars/line, RGB split, cursor dB / Hz / note readout), Spectrogram, 3-Band scrolling
+  waveform, Loudness (BS.1770-4 / EBU R128 momentary, short-term, integrated, LRA, 4× true
+  peak, selectable target) and Stereo (goniometer, correlation, peaks).
+- **Advanced EQ** — an 8-band parametric EQ with a graph editor: bell, shelves, notch and
+  12/24/48 dB/oct Butterworth cuts over the live spectrum.
 
 ### Changed
 - The volume knob is replaced by a compact slider with a mute button; mute is remembered.
@@ -35,6 +41,9 @@ Everything below reflects what has been built and verified to compile and run.
 - Sidebar: *Library* (Albums, Artists, Tracks, Folders) and *Your Music* (Playlists, History,
   Now Playing); configuration controls removed.
 - Opening files from Finder switches to Now Playing.
+- Closing the window hides it while music keeps playing; the Dock icon brings it back
+  (it used to destroy the window, leaving nothing to reopen).
+- Back-to-back replays of the same track fold into one History entry (×N).
 - Now Playing redesigned: larger artwork with a placeholder, readable title and artist/album
   (folder name for untagged files), queue position, and a slimmer signal-path line. The EQ gets
   a dB scale, a 0 dB detent, per-band gain readouts, 0.5 dB snapping, double-click to reset,

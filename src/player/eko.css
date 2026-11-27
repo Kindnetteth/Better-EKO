@@ -775,7 +775,7 @@ button.set-link:disabled {
   flex-direction: column;
   gap: 6px;
   padding: 8px 12px 6px 4px;
-  min-height: 190px;
+  min-height: 210px;
 }
 .vis-bar {
   display: flex;
@@ -835,7 +835,7 @@ button.set-link:disabled {
   justify-content: center;
 }
 .loud-big span {
-  font: 700 30px var(--mono);
+  font: 700 26px/1.1 var(--mono);
   color: var(--ink);
 }
 .loud-big small,
@@ -851,7 +851,7 @@ button.set-link:disabled {
   gap: 6px 12px;
 }
 .loud-grid b {
-  font: 600 15px var(--mono);
+  font: 600 13.5px var(--mono);
   color: var(--ink);
 }
 .loud-grid .hot b {

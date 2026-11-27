@@ -41,6 +41,13 @@ describe("window close", () => {
     expect(permissions).toContain("core:window:allow-destroy");
   });
 
+  it("hides the window instead of destroying it, so the Dock icon can bring it back", () => {
+    if (!closeHandler) return;
+    expect(closeHandler).toMatch(/preventDefault\(\)/);
+    expect(closeHandler).toMatch(/\.hide\(\)/);
+    expect(permissions).toContain("core:window:allow-hide");
+  });
+
   it("guards the handler body — a throw would skip destroy and wedge the window open", () => {
     if (!closeHandler) return;
     expect(closeHandler).toMatch(/try\s*\{/);

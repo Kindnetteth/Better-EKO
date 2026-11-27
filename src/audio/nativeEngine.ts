@@ -237,6 +237,8 @@ let bandTimer: ReturnType<typeof setInterval> | null = null;
 let specData: number[] = [];
 let specTimer: ReturnType<typeof setInterval> | null = null;
 let specUsers = 0;
+/** Analyzer frames received so far (lets scrolling views stay time-correct). */
+let specSeq = 0;
 
 // ── Meter feed (loudness, peaks, stereo, 3-band waveform columns) ──────────────────────
 /** Waveform column history: [min, max, low, mid, high] × COL_CAP, as a ring. */
@@ -331,11 +333,16 @@ export const nativeEngine = {
   setAdvancedEq: (params: PeqParams) => invoke("engine_set_advanced_eq", { params }),
   /** Latest analyzer frame: dBFS per log band (20 Hz–20 kHz), empty with no session. */
   getSpectrum: () => specData,
+  getSpectrumSeq: () => specSeq,
   /** Reference-counted: start polling the analyzer feed while at least one view shows it. */
   useSpectrumFeed: () => {
     if (specUsers++ === 0) {
       specTimer = setInterval(async () => {
-        specData = await invoke<number[]>("engine_spectrum").catch(() => specData);
+        const next = await invoke<number[]>("engine_spectrum").catch(() => null);
+        if (next) {
+          specData = next;
+          specSeq++;
+        }
       }, 33);
     }
     return () => {

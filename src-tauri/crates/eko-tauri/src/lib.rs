@@ -596,16 +596,29 @@ fn deliver_open_files(app: &tauri::AppHandle, paths: Vec<String>) {
     if paths.is_empty() {
         return;
     }
-    if let Some(win) = app.get_webview_window("main") {
-        let _ = win.unminimize();
-        let _ = win.show();
-        let _ = win.set_focus();
-    }
+    show_main_window(app);
     let state = app.state::<PendingOpen>();
     if state.ready.load(std::sync::atomic::Ordering::SeqCst) {
         let _ = app.emit_to("main", "open-files", paths);
     } else {
         state.paths.lock().unwrap().extend(paths);
+    }
+}
+
+/// Bring the main window back (Dock click, Window ▸ EKO, opening a file). The frontend hides
+/// it on close rather than destroying it; if it was destroyed anyway, rebuild it from the
+/// config so the app is never left playing with no window.
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+        return;
+    }
+    if let Some(cfg) = app.config().app.windows.iter().find(|w| w.label == "main") {
+        if let Ok(win) = tauri::WebviewWindowBuilder::from_config(app, cfg).and_then(|b| b.build()) {
+            let _ = win.set_focus();
+        }
     }
 }
 
@@ -763,22 +776,13 @@ pub fn run() {
                     || id.starts_with("settings:")
                     || id.starts_with("file:")
                 {
-                    if let Some(win) = app.get_webview_window("main") {
-                        // Settings / Open act on the main window — bring it back from the
-                        // mini player or the Dock first.
-                        if id.starts_with("settings:") || id.starts_with("file:") {
-                            let _ = win.unminimize();
-                            let _ = win.show();
-                            let _ = win.set_focus();
-                        }
+                    // Settings / Open act on the main window — bring it back first.
+                    if id.starts_with("settings:") || id.starts_with("file:") {
+                        show_main_window(app);
                     }
                     let _ = app.emit("menu-action", id);
                 } else if id == "window:main" {
-                    if let Some(win) = app.get_webview_window("main") {
-                        let _ = win.unminimize();
-                        let _ = win.show();
-                        let _ = win.set_focus();
-                    }
+                    show_main_window(app);
                 }
             });
 
@@ -957,12 +961,7 @@ pub fn run() {
             tauri::RunEvent::Reopen {
                 has_visible_windows: false,
                 ..
-            } => {
-                if let Some(win) = app.get_webview_window("main") {
-                    let _ = win.show();
-                    let _ = win.set_focus();
-                }
-            }
+            } => show_main_window(app),
             _ => {}
         });
 }
