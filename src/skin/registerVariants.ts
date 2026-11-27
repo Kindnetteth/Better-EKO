@@ -22,7 +22,7 @@ const freeVariants: VariantDefinition[] = [
   {
     id: "porcelainVolume",
     slot: "volume",
-    label: "Porcelain · Dial",
+    label: "Porcelain · Slider",
     tier: "free",
     Component: PorcelainVolume,
   },

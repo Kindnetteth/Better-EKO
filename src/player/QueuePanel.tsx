@@ -69,7 +69,7 @@ export function QueuePanel() {
               const cover = q.coverUrl(t, 80);
               return (
                 <div
-                  key={t.id}
+                  key={t.qid ?? t.id}
                   className={`qrow${i === q.currentIndex ? " playing" : ""}${over === i ? " drop-over" : ""}${drag === i ? " dragging" : ""}`}
                   role="listitem"
                   tabIndex={0}
@@ -107,12 +107,12 @@ export function QueuePanel() {
                     className="qrm"
                     onClick={(e) => {
                       e.stopPropagation();
-                      q.remove(t.id);
+                      q.remove(t.qid ?? t.id);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.stopPropagation();
-                        q.remove(t.id);
+                        q.remove(t.qid ?? t.id);
                       }
                     }}
                     title="Remove"

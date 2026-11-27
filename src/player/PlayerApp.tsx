@@ -2,8 +2,10 @@ import { useUiStore } from "../store/useUiStore";
 import { useNativeMenu, useLicenseStore, VisualizerOverlay as ProVisualizerOverlay } from "@pro";
 import { useSleepTimerMenu } from "../hooks/useSleepTimerMenu";
 import { ThemeHost } from "./ThemeHost";
+import { SettingsPanel } from "../windows/SettingsPanel";
 import { VisualizerOverlay as FreeVisualizerOverlay } from "./visualizer/VisualizerOverlay";
 import "./neu.css";
+import "./eko.css";
 
 /**
  * PlayerApp — the themed shell wrapper.
@@ -30,6 +32,7 @@ export function PlayerApp() {
   return (
     <div className="app" data-theme={theme} data-accent={accent} data-skin={skin}>
       <ThemeHost />
+      <SettingsPanel />
       {isPro ? <ProVisualizerOverlay /> : <FreeVisualizerOverlay />}
     </div>
   );

@@ -1,6 +1,7 @@
 import { useUiStore } from "../store/useUiStore";
 import { useSubsonic } from "../subsonic/useSubsonic";
 import { useLocal } from "../local/useLocal";
+import { useSettingsStore } from "../store/useSettingsStore";
 
 /**
  * Source/connection info + local-folder management for the nav shell. Keeps `useSubsonic` /
@@ -29,6 +30,6 @@ export function useMusicSource() {
     /** Multi-server switcher (server source only). */
     serverList,
     switchServer: (id: string) => useSubsonic.getState().switchServer(id),
-    openManageServers: () => useSubsonic.getState().setManageOpen(true),
+    openManageServers: () => useSettingsStore.getState().openSettings("server"),
   };
 }

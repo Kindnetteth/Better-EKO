@@ -58,10 +58,16 @@ fn parse_rg_gain_db(s: &str) -> Option<f32> {
 pub fn read_metadata(path: String) -> Result<TrackMetadata, String> {
     let p = Path::new(&path);
 
-    let tagged = Probe::open(p)
-        .map_err(|e| format!("probe: {e}"))?
-        .read()
-        .map_err(|e| format!("read: {e}"))?;
+    if !p.is_file() {
+        return Err("file not found".into());
+    }
+    // lofty reads tags for every common container, but not raw ADTS `.aac` or `.caf`,
+    // which the engine (symphonia) plays fine. Fall back to stream info from symphonia
+    // instead of failing, so such files can still be added and played.
+    let tagged = match Probe::open(p).and_then(|pr| pr.read()) {
+        Ok(t) => t,
+        Err(e) => return probe_stream_only(p, &path).ok_or_else(|| format!("read: {e}")),
+    };
 
     let properties = tagged.properties();
     let mut meta = TrackMetadata {
@@ -111,6 +117,39 @@ pub fn read_metadata(path: String) -> Result<TrackMetadata, String> {
 
 /// Decode image bytes, downscale to a ~320px thumbnail, re-encode as a JPEG data URI
 /// (keeps cover payloads small so big libraries stay responsive).
+/// Basic stream info (duration, rate, channels) straight from symphonia, for files lofty
+/// cannot parse. Title falls back to the file stem.
+fn probe_stream_only(p: &Path, path: &str) -> Option<TrackMetadata> {
+    use symphonia::core::formats::FormatOptions;
+    use symphonia::core::io::MediaSourceStream;
+    use symphonia::core::meta::MetadataOptions;
+    use symphonia::core::probe::Hint;
+    let file = std::fs::File::open(p).ok()?;
+    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    let mut hint = Hint::new();
+    if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+    let probed = symphonia::default::get_probe()
+        .format(&hint, mss, &FormatOptions::default(), &MetadataOptions::default())
+        .ok()?;
+    let track = probed.format.default_track()?;
+    let cp = &track.codec_params;
+    let rate = cp.sample_rate;
+    let duration = match (cp.n_frames, rate) {
+        (Some(n), Some(r)) if r > 0 => n as f64 / r as f64,
+        _ => 0.0,
+    };
+    Some(TrackMetadata {
+        path: path.to_string(),
+        title: p.file_stem().and_then(|s| s.to_str()).map(|s| s.to_string()),
+        duration,
+        sample_rate: rate,
+        channels: cp.channels.map(|c| c.count() as u8),
+        ..Default::default()
+    })
+}
+
 fn encode_cover(bytes: &[u8]) -> Option<String> {
     use base64::Engine as _;
     let img = image::load_from_memory(bytes).ok()?;
@@ -181,8 +220,12 @@ pub fn read_cover(path: String) -> Result<Option<String>, String> {
 /// asserts equality with this one. While this was private the CLI's guard was
 /// tautological: it could only compare against a literal duplicated inside its own
 /// assertion, so a format added here went unnoticed.
+///
+/// Only formats the engine can actually decode (symphonia: FLAC, MP3, AAC/ALAC in MP4,
+/// raw ADTS AAC, WAV, AIFF/AIFC, Ogg Vorbis/FLAC, CAF). Opus and WMA used to be listed
+/// here, which put tracks in the library that then failed to play.
 pub const AUDIO_EXTS: &[&str] = &[
-    "flac", "mp3", "m4a", "aac", "wav", "aiff", "aif", "ogg", "opus", "wma", "alac",
+    "flac", "mp3", "m4a", "m4b", "aac", "wav", "wave", "aiff", "aif", "aifc", "ogg", "oga", "caf",
 ];
 
 fn walk(dir: &Path, out: &mut Vec<String>, depth: u32) {

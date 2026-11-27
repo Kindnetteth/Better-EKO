@@ -10,6 +10,39 @@ The project is pre-1.0 — the API and feature set are still settling.
 
 Everything below reflects what has been built and verified to compile and run.
 
+### Added
+- **Settings (⌘,)** — EKO ▸ Settings… with General, Audio, Library, Playback, Server and About.
+  Theme, accent, output device, ReplayGain, folders, servers and scrobbling moved here from the
+  sidebar and top bar.
+- **Open audio files from Finder** — EKO registers MP3, M4A/M4B (AAC/ALAC), AAC, WAV, AIFF/AIFC,
+  FLAC, Ogg and CAF, so it appears in Open With and can be the default player. Files opened while
+  EKO runs go to the running instance; several files at once play in order. File ▸ Open… (⌘O).
+- **History** — every play is recorded (newest first, grouped by day) and can be replayed.
+  Moved/deleted files are marked and never played; clearing history never touches files.
+- **Local library** — multiple folders, individually added files, *Remove from Library* (hides
+  the track, never deletes it), *Show in Finder*, and playlists for local files.
+- Automatic, quiet reconnection to the saved server with backoff.
+
+### Changed
+- The volume knob is replaced by a compact slider with a mute button; mute is remembered.
+- EKO remembers the chosen source (Local / Server) and no longer shows a connect popup at launch.
+  First launch starts on Local; an unreachable server shows an inline notice with Retry.
+- Sidebar: *Library* (Albums, Artists, Tracks, Folders) and *Your Music* (Playlists, History,
+  Now Playing); configuration controls removed.
+
+### Fixed
+- The fallback resampler (used only when the device can't run at the file's rate) restarted its
+  phase and truncated output on every decoded packet, dropping samples and clicking. It now
+  streams continuously across packets.
+- A mono (or narrower-than-device) file no longer forces the device default rate; EKO now keeps
+  the file's native rate and up-mixes.
+- Opus and WMA files were listed in the library but can't be decoded by the engine; they are no
+  longer scanned. Raw `.aac` and `.caf` files, which play but have no tags lofty can read, are no
+  longer silently dropped from scans and drops.
+- Adding several files no longer fails entirely when one of them is unreadable.
+- Removing a track that is queued twice removed both copies.
+- Engine playback errors ("Couldn't play …") are shown in the transport instead of only the log.
+
 ## [0.4.38] - 2026-09-17
 
 ### Fixed

@@ -598,48 +598,107 @@ fn remix(data: &[f32], from: usize, to: usize) -> Vec<f32> {
     out
 }
 
-/// Linear-interpolation resampler for the uncommon case where the hardware can't run
-/// at the file's native rate.
+/// Streaming linear-interpolation resampler for the uncommon case where the hardware can't
+/// run at the file's native rate (e.g. a Bluetooth sink locked to 48 kHz).
+///
+/// It keeps its phase and the previous chunk's last frame between calls. The earlier
+/// stateless version restarted at phase 0 on every decoded packet and truncated each
+/// packet's output length, which dropped a fraction of a frame per packet (audible as a
+/// faint periodic click and a slight speed-up) and never interpolated across packet edges.
+/// Only used when `file_rate != out_rate`; the matched-rate path never touches samples.
+struct Resampler {
+    ch: usize,
+    step: f64,
+    /// Read position in "virtual" frames, where index 0 is `prev` (when present).
+    pos: f64,
+    prev: Vec<f32>,
+}
+
+impl Resampler {
+    fn new(ch: usize, from: u32, to: u32) -> Self {
+        Self {
+            ch,
+            step: from as f64 / to.max(1) as f64,
+            pos: 0.0,
+            prev: Vec::new(),
+        }
+    }
+
+    fn process(&mut self, data: &[f32]) -> Vec<f32> {
+        let ch = self.ch.max(1);
+        let has_prev = !self.prev.is_empty();
+        let frames_in = data.len() / ch + usize::from(has_prev);
+        if frames_in < 2 {
+            if data.len() >= ch {
+                self.prev = data[data.len() - ch..].to_vec();
+            }
+            return Vec::new();
+        }
+        let frame = |i: usize, c: usize| -> f32 {
+            if has_prev {
+                if i == 0 {
+                    self.prev[c]
+                } else {
+                    data[(i - 1) * ch + c]
+                }
+            } else {
+                data[i * ch + c]
+            }
+        };
+        let mut out = Vec::with_capacity(((frames_in as f64 / self.step) as usize + 2) * ch);
+        let last = (frames_in - 1) as f64;
+        while self.pos < last {
+            let i0 = self.pos.floor() as usize;
+            let frac = (self.pos - i0 as f64) as f32;
+            for c in 0..ch {
+                let a = frame(i0, c);
+                let b = frame(i0 + 1, c);
+                out.push(a + (b - a) * frac);
+            }
+            self.pos += self.step;
+        }
+        // Re-base so the last input frame becomes virtual index 0 of the next call.
+        self.pos -= last;
+        self.prev = data[data.len() - ch..].to_vec();
+        out
+    }
+}
+
+/// One-shot convenience wrapper (tests).
+#[cfg(test)]
 fn resample(data: &[f32], ch: usize, from: u32, to: u32) -> Vec<f32> {
     if from == to || ch == 0 {
         return data.to_vec();
     }
-    let frames_in = data.len() / ch;
-    if frames_in < 2 {
-        return data.to_vec();
-    }
-    let ratio = to as f64 / from as f64;
-    let frames_out = (frames_in as f64 * ratio) as usize;
-    let mut out = vec![0.0f32; frames_out * ch];
-    for f in 0..frames_out {
-        let src = f as f64 / ratio;
-        let i0 = src.floor() as usize;
-        let frac = (src - i0 as f64) as f32;
-        let i1 = (i0 + 1).min(frames_in - 1);
-        for c in 0..ch {
-            let a = data[i0 * ch + c];
-            let b = data[i1 * ch + c];
-            out[f * ch + c] = a + (b - a) * frac;
-        }
-    }
-    out
+    Resampler::new(ch, from, to).process(data)
 }
 
-/// Select a cpal `StreamConfig` that matches the file's native rate and channel count.
+/// Select a cpal `StreamConfig` that runs at the file's native rate.
+///
+/// Preference order: exact channel count at the native rate, then any F32 config at the
+/// native rate with at least as many channels (the decoder up-mixes, which is lossless for
+/// mono → stereo), then the device default. Before, a mono file on a stereo-only device fell
+/// straight to the default config, which usually meant an unnecessary resample.
 fn pick_config(
     device: &cpal::Device,
     rate: u32,
     channels: usize,
 ) -> Result<cpal::StreamConfig, String> {
     if let Ok(configs) = device.supported_output_configs() {
-        for c in configs {
-            if c.channels() as usize == channels
-                && c.sample_format() == cpal::SampleFormat::F32
-                && c.min_sample_rate().0 <= rate
-                && rate <= c.max_sample_rate().0
-            {
-                return Ok(c.with_sample_rate(cpal::SampleRate(rate)).config());
-            }
+        let at_rate: Vec<_> = configs
+            .filter(|c| {
+                c.sample_format() == cpal::SampleFormat::F32
+                    && c.min_sample_rate().0 <= rate
+                    && rate <= c.max_sample_rate().0
+            })
+            .collect();
+        let exact = at_rate.iter().find(|c| c.channels() as usize == channels);
+        let wider = at_rate
+            .iter()
+            .filter(|c| c.channels() as usize >= channels)
+            .min_by_key(|c| c.channels());
+        if let Some(c) = exact.or(wider) {
+            return Ok(c.clone().with_sample_rate(cpal::SampleRate(rate)).config());
         }
     }
     device
@@ -1138,6 +1197,8 @@ fn decode_and_play(
     let mut decoding = true;
     // The decoder has finished an item and not yet asked what follows it.
     let mut awaiting_next = false;
+    let mut resampler =
+        (file_rate != out_rate).then(|| Resampler::new(out_ch, file_rate, out_rate));
 
     loop {
         if decoding {
@@ -1158,8 +1219,8 @@ fn decode_and_play(
                                 if file_ch != out_ch {
                                     chunk = remix(&chunk, file_ch, out_ch);
                                 }
-                                if file_rate != out_rate {
-                                    chunk = resample(&chunk, out_ch, file_rate, out_rate);
+                                if let Some(rs) = resampler.as_mut() {
+                                    chunk = rs.process(&chunk);
                                 }
                                 local.extend_from_slice(&chunk);
                             }
@@ -1247,6 +1308,8 @@ fn decode_and_play(
                     track_id = nd.track_id;
                     file_rate = nd.file_rate;
                     file_ch = nd.file_ch;
+                    // Keep the resampler's state across a gapless join: the next item
+                    // continues the same waveform timeline at the same rate.
                     decoding = true;
                 }
                 None => {
@@ -1890,6 +1953,23 @@ mod tests {
     fn resample_identity_when_equal() {
         let d = vec![0.0, 1.0, 0.0, -1.0];
         assert_eq!(resample(&d, 1, 48_000, 48_000), d);
+    }
+
+    #[test]
+    fn streaming_resampler_keeps_length_across_chunks() {
+        // 44.1k -> 48k in 1152-frame packets: the total must match the ratio (no per-packet
+        // truncation drift) and the output must stay continuous across packet edges.
+        let total_in = 1152 * 200;
+        let src: Vec<f32> = (0..total_in).map(|i| (i as f32 * 0.01).sin()).collect();
+        let mut rs = Resampler::new(1, 44_100, 48_000);
+        let mut out = Vec::new();
+        for chunk in src.chunks(1152) {
+            out.extend(rs.process(chunk));
+        }
+        let expected = total_in as f64 * 48_000.0 / 44_100.0;
+        assert!((out.len() as f64 - expected).abs() < 3.0, "len={} expected={expected}", out.len());
+        let max_jump = out.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        assert!(max_jump < 0.02, "discontinuity {max_jump}");
     }
 
     #[test]

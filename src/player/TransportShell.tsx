@@ -4,6 +4,7 @@ import { LocalCover } from "./LocalCover";
 import { Marquee } from "./Marquee";
 import { SleepTimerControl } from "./SleepTimerControl";
 import { useNowPlaying } from "../hooks/useNowPlaying";
+import { usePlayerStore } from "../store/usePlayerStore";
 
 /**
  * Generic transport footer — same layout/chrome as TransportBar, but the controls, seek, meter
@@ -15,6 +16,8 @@ export function TransportShell() {
   const toggleQueue = useUiStore((s) => s.toggleQueue);
   const lyricsOpen = useUiStore((s) => s.lyricsOpen);
   const toggleLyrics = useUiStore((s) => s.toggleLyrics);
+  const playError = usePlayerStore((s) => s.playError);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
 
   return (
     <footer className="bar">
@@ -38,7 +41,15 @@ export function TransportShell() {
           <div className="tt">
             <Marquee text={np.title} />
           </div>
-          <div className="ar">{np.hasTrack ? (np.artist ?? "") : "Pick an album to play"}</div>
+          <div className="ar" role={playError && !isPlaying ? "alert" : undefined}>
+            {playError && !isPlaying ? (
+              <span className="set-warn">{playError}</span>
+            ) : np.hasTrack ? (
+              (np.artist ?? "")
+            ) : (
+              "Pick an album to play"
+            )}
+          </div>
         </div>
       </div>
 

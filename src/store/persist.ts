@@ -2,12 +2,14 @@ import { usePlayerStore } from "./usePlayerStore";
 import type { EqMode, ParamBand } from "./usePlayerStore";
 import { useUiStore } from "./useUiStore";
 import { withQids } from "./queueItems";
+import { useSettingsStore } from "./useSettingsStore";
 import type { ReplayGainMode, Track } from "../types";
 
 const KEY = "eko.state.v1";
 
 interface Persisted {
   volume: number;
+  muted?: boolean;
   outputDevice: string | null;
   eqEnabled: boolean;
   preamp: number;
@@ -45,6 +47,7 @@ export function saveState() {
       : null;
   const data: Persisted = {
     volume: ps.volume,
+    muted: ps.muted,
     outputDevice: ps.outputDevice,
     eqEnabled: ps.eqEnabled,
     preamp: ps.preamp,
@@ -85,6 +88,7 @@ export async function restoreState() {
 
   const ps = usePlayerStore.getState();
   // Restore the saved software volume (applied to the engine on the next track).
+  usePlayerStore.setState({ muted: !!data.muted });
   ps.syncSystemVolume(data.volume ?? 0.8);
   ps.setOutputDevice(data.outputDevice ?? null);
   ps.setEqEnabled(data.eqEnabled ?? true);
@@ -119,7 +123,7 @@ export async function restoreState() {
   // Resume the last LOCAL session — paused, never auto-playing. The first play of the
   // restored track seeks to `pendingResumeSec` (see usePlayerStore.playAt). Server queues
   // are not restored (their stream URLs need a live connection).
-  const ls = data.lastSession;
+  const ls = useSettingsStore.getState().resumeSession ? data.lastSession : null;
   if (ls && Array.isArray(ls.tracks) && ls.tracks.length > 0) {
     // Validate each track: must have a non-empty path and a finite numeric duration.
     const allValid = ls.tracks.every(

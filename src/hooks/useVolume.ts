@@ -9,6 +9,7 @@ import { usePlayerStore } from "../store/usePlayerStore";
  */
 export function useVolume() {
   const value = usePlayerStore((s) => s.volume);
+  const muted = usePlayerStore((s) => s.muted);
 
   const onPointerDown = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -38,7 +39,12 @@ export function useVolume() {
 
   const onWheel = (e: React.WheelEvent) => {
     const s = usePlayerStore.getState();
-    s.setVolume(Math.min(1, Math.max(0, s.volume - Math.sign(e.deltaY) * 0.03)));
+    // Trackpads report both axes; use whichever moved more.
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? -e.deltaX : e.deltaY;
+    if (d === 0) return;
+    const base = s.muted ? 0 : s.volume;
+    if (s.muted) s.setMuted(false);
+    s.setVolume(Math.min(1, Math.max(0, base - Math.sign(d) * 0.03)));
   };
 
   return {
@@ -47,6 +53,13 @@ export function useVolume() {
     deg: -135 + value * 270,
     onPointerDown,
     onWheel,
-    set: (v: number) => usePlayerStore.getState().setVolume(Math.min(1, Math.max(0, v))),
+    muted,
+    toggleMute: () => usePlayerStore.getState().toggleMute(),
+    /** Set the level; moving the slider always unmutes. */
+    set: (v: number) => {
+      const s = usePlayerStore.getState();
+      if (s.muted) s.setMuted(false);
+      s.setVolume(Math.min(1, Math.max(0, v)));
+    },
   };
 }

@@ -13,6 +13,8 @@ import { coverAt } from "../subsonic/nativeSubsonic";
 import { EQ_BAND_COUNT, EQ_PRESETS, FLAT_GAINS, type EqPreset } from "../audio/constants";
 import type { ReplayGainMode, RepeatMode, Track } from "../types";
 import { toQueueItem, withQids } from "./queueItems";
+import { useHistoryStore } from "./useHistoryStore";
+import { useSettingsStore } from "./useSettingsStore";
 
 // ── Sleep timer ─────────────────────────────────────────────────────────────
 // The engine keeps the timer (so it fires with this window asleep); the store only shows it.
@@ -45,6 +47,16 @@ let lastSeekSent = 0;
 // inputs are stale.
 let lastUid: string | null = null;
 let lastError: string | null = null;
+// History: the queue slot whose current play event has already been recorded. A play event
+// is recorded once when a slot starts PLAYING (not when it is merely restored/paused), so
+// the 120 ms poll can never produce duplicates. An explicit replay (`playAt`) or a repeat-one
+// loop starts a new event.
+let recordedUid: string | null = null;
+let lastPollTime = 0;
+function recordPlay(t: Track | undefined) {
+  if (!t || !useSettingsStore.getState().recordHistory) return;
+  useHistoryStore.getState().record(t);
+}
 // Bumped whenever the store sends the engine something. A poll already in flight describes
 // the engine from before that, so its answer is dropped rather than folded in over the
 // store's own, newer state.
@@ -106,6 +118,21 @@ export function applyPoll({ status: st, player: pl }: Poll) {
     refreshSignalPath();
   }
 
+  // History: record when a slot actually starts playing (see `recordedUid`).
+  if (pl.playing && pl.uid != null) {
+    const s1 = usePlayerStore.getState();
+    const t = s1.currentIndex != null ? s1.tracks[s1.currentIndex] : undefined;
+    if (pl.uid !== recordedUid) {
+      recordedUid = pl.uid;
+      if (t?.qid === pl.uid) recordPlay(t);
+    } else if (st && st.durMs > 0) {
+      // Repeat-one wraps the same slot back to the start: that is a new listen.
+      const now = st.posMs / 1000;
+      if (lastPollTime > st.durMs / 1000 - 3 && now < 1.5 && t?.qid === pl.uid) recordPlay(t);
+    }
+  }
+  if (st) lastPollTime = st.posMs / 1000;
+
   if (st && pl.active) {
     const engTime = st.posMs / 1000;
     // Hold the clicked/seeked position until the engine's reported time converges to it, so a
@@ -162,8 +189,8 @@ export function applyPoll({ status: st, player: pl }: Poll) {
   }
   if (pl.error !== lastError) {
     lastError = pl.error;
-    // The store has no error surface yet. Say it where it can be found.
     if (pl.error) console.error(`EKO: ${pl.error}`);
+    usePlayerStore.setState({ playError: pl.error });
   }
 }
 
@@ -201,7 +228,8 @@ interface PlayerState {
   outputDevice: string | null; // preferred DAC name (null = system default)
 
   // Output
-  volume: number; // 0..1
+  volume: number; // 0..1 (the slider position; kept while muted)
+  muted: boolean; // true → the engine gets 0, `volume` is restored on unmute
 
   // EQ
   eqEnabled: boolean;
@@ -228,6 +256,9 @@ interface PlayerState {
 
   // Scrobble
   scrobbleEnabled: boolean; // user toggle (default true)
+
+  /** The engine's last playback error ("Couldn't play …"), shown in the transport. */
+  playError: string | null;
 
   // Sleep timer (reactive display state — the raw timer lives at module level)
   sleepTimer: {
@@ -259,7 +290,13 @@ interface PlayerState {
   scrubMove: (seconds: number) => void;
   endScrub: (seconds: number) => void;
   setVolume: (v: number) => void;
+  setMuted: (m: boolean) => void;
+  toggleMute: () => void;
   syncSystemVolume: (v: number) => void;
+  /** Open files from Finder / the Open dialog: play them now or add them to the queue. */
+  openFiles: (paths: string[], mode?: "play" | "queue") => Promise<void>;
+  /** Insert `tracks` after the current one and start playing the first. */
+  playNow: (tracks: Track[]) => Promise<void>;
   setOutputDevice: (name: string | null) => void;
   setEqEnabled: (on: boolean) => void;
   setPreamp: (db: number) => void;
@@ -386,7 +423,7 @@ function sealInputs(): SealInput {
       paramPreamp: s.paramEqPreamp,
       paramBands: s.paramEqBands,
     },
-    volume: s.volume,
+    volume: effectiveVolume(s),
     replaygainDb: s.rgAppliedDb,
     replaygainMode: s.replayGainMode,
   };
@@ -397,6 +434,11 @@ function sealInputs(): SealInput {
  *  exact — no field can be added to the payload and silently skipped here. */
 function sameSealInputs(a: SealInput, b: SealInput): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** What the engine is actually told: 0 while muted, else the slider value. */
+function effectiveVolume(s: { volume: number; muted: boolean }): number {
+  return s.muted ? 0 : s.volume;
 }
 
 /** Snapshot the seal's inputs and hand them to Rust. Never derives anything locally. */
@@ -530,7 +572,7 @@ function syncVol() {
     volPending = true;
     return;
   }
-  void nativeEngine.setVolume(usePlayerStore.getState().volume);
+  void nativeEngine.setVolume(effectiveVolume(usePlayerStore.getState()));
   // Inherits this throttle, so a drag refreshes the seal ~20/sec rather than per frame.
   refreshSignalPath();
   volTimer = setTimeout(() => {
@@ -562,6 +604,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   signalPath: null,
   outputDevice: null,
   volume: 0.8,
+  muted: false,
   eqEnabled: true,
   preamp: 0,
   gains: FLAT_GAINS(),
@@ -576,6 +619,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   rgAppliedDb: null,
   pendingResumeSec: null,
   scrobbleEnabled: true,
+  playError: null,
   sleepTimer: null,
 
   init: () => {
@@ -609,7 +653,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   addPaths: async (paths, autoplay = true) => {
-    const newTracks = withQids(await Promise.all(paths.map((p) => toTrack(p))));
+    // allSettled: one unreadable/missing file must not abort the whole add.
+    const read = await Promise.allSettled(paths.map((p) => toTrack(p)));
+    const newTracks = withQids(read.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
+    if (newTracks.length === 0) return;
     const wasEmpty = get().tracks.length === 0;
     set((s) => ({ tracks: [...s.tracks, ...newTracks] }));
     syncQueue();
@@ -621,9 +668,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   removeTrack: (id) => {
     set((s) => {
-      const idx = s.tracks.findIndex((t) => t.id === id);
+      // Prefer the queue-slot id: the same song can be queued twice and shares `id`, and
+      // removing one copy must not silently remove the other.
+      let idx = s.tracks.findIndex((t) => t.qid === id);
+      if (idx === -1) idx = s.tracks.findIndex((t) => t.id === id);
       if (idx === -1) return s;
-      const tracks = s.tracks.filter((t) => t.id !== id);
+      const tracks = s.tracks.filter((_, i) => i !== idx);
       let currentIndex = s.currentIndex;
       if (currentIndex !== null) {
         if (idx < currentIndex) currentIndex -= 1;
@@ -639,6 +689,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     void player.clear();
     nativeEngine.stopBands();
     lastUid = null;
+    recordedUid = null;
     set({
       tracks: [],
       currentIndex: null,
@@ -694,6 +745,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     void player.play(track.qid);
     nativeEngine.startBands();
     pushNowPlaying();
+    // An explicit play is always a new listening event, even a replay of the same slot.
+    recordedUid = track.qid;
+    recordPlay(track);
   },
 
   setQueue: (tracks, autoplay = true) => {
@@ -790,6 +844,44 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const vol = Math.min(1, Math.max(0, v));
     set({ volume: vol });
     syncVol();
+  },
+
+  setMuted: (m) => {
+    set({ muted: m });
+    syncVol();
+  },
+
+  toggleMute: () => {
+    const s = get();
+    // Unmuting at 0 would stay silent; bring the slider back to something audible.
+    if (s.muted || s.volume === 0) set({ muted: false, volume: s.volume === 0 ? 0.5 : s.volume });
+    else set({ muted: true });
+    syncVol();
+  },
+
+  openFiles: async (paths, mode = "play") => {
+    if (paths.length === 0) return;
+    const read = await Promise.allSettled(paths.map((p) => toTrack(p)));
+    const tracks = read.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    if (tracks.length === 0) return;
+    const { tracks: queue } = get();
+    if (mode === "queue" && queue.length > 0) {
+      get().addToQueue(tracks);
+      return;
+    }
+    await get().playNow(tracks);
+  },
+
+  playNow: async (tracks) => {
+    if (tracks.length === 0) return;
+    // Insert right after the current track (keeping the rest of the queue) and start the
+    // first of them.
+    const { tracks: queue, currentIndex } = get();
+    const at = queue.length === 0 ? 0 : currentIndex != null ? currentIndex + 1 : queue.length;
+    const inserted = withQids(tracks);
+    set((s) => ({ tracks: [...s.tracks.slice(0, at), ...inserted, ...s.tracks.slice(at)] }));
+    syncQueue();
+    await get().playAt(at);
   },
 
   // Restore a persisted volume (no engine session may exist yet — playAt re-syncs).

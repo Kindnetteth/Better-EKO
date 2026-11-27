@@ -213,6 +213,8 @@ fn apply_pro_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
             Some("About EKO"),
             Some(about),
         )?)
+        .separator()
+        .item(&settings_item(app)?)
         .separator();
     if licensed {
         app_menu_b = app_menu_b.item(&MenuItem::with_id(
@@ -242,9 +244,13 @@ fn apply_pro_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     let app_menu = app_menu_b
         .separator()
         .item(&PredefinedMenuItem::hide(app, None)?)
+        .item(&PredefinedMenuItem::hide_others(app, None)?)
+        .item(&PredefinedMenuItem::show_all(app, None)?)
         .separator()
         .item(&PredefinedMenuItem::quit(app, None)?)
         .build()?;
+    let file_menu = build_file_menu(app)?;
+    let window_menu = build_window_menu(app)?;
 
     // Edit menu — REQUIRED on macOS for Cmd+X/C/V/A (and undo/redo) to work inside the webview's
     // text fields, e.g. pasting a server password on the connect screen. WKWebView takes these
@@ -279,7 +285,14 @@ fn apply_pro_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     if !licensed {
         app.set_menu(
             MenuBuilder::new(app)
-                .items(&[&app_menu, &edit_menu, &controls_menu, &visualizer_menu])
+                .items(&[
+                    &app_menu,
+                    &file_menu,
+                    &edit_menu,
+                    &controls_menu,
+                    &visualizer_menu,
+                    &window_menu,
+                ])
                 .build()?,
         )?;
         return Ok(());
@@ -347,10 +360,12 @@ fn apply_pro_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
         MenuBuilder::new(app)
             .items(&[
                 &app_menu,
+                &file_menu,
                 &edit_menu,
                 &controls_menu,
                 &skins_menu,
                 &visualizer_menu,
+                &window_menu,
             ])
             .build()?,
     )?;
@@ -497,6 +512,107 @@ fn secret_delete(app: tauri::AppHandle, key: String) -> Result<(), String> {
     Ok(())
 }
 
+// ── Standard macOS menus shared by the free and Pro builds ─────────────────────────────
+//
+// "Settings…" (⌘,) lives in the app menu per the macOS HIG; File carries Open (⌘O) and Add
+// Folder; Window carries Minimize / Zoom / Close. Every custom item just emits a
+// `menu-action` event the frontend handles (see src/hooks/useAppMenu.ts).
+
+fn settings_item(app: &tauri::AppHandle) -> tauri::Result<MenuItem<tauri::Wry>> {
+    MenuItem::with_id(app, "settings:open", "Settings…", true, Some("CmdOrCtrl+,"))
+}
+
+fn build_file_menu(app: &tauri::AppHandle) -> tauri::Result<Submenu<tauri::Wry>> {
+    SubmenuBuilder::new(app, "File")
+        .item(&MenuItem::with_id(
+            app,
+            "file:open",
+            "Open…",
+            true,
+            Some("CmdOrCtrl+O"),
+        )?)
+        .item(&MenuItem::with_id(
+            app,
+            "file:add-folder",
+            "Add Folder to Library…",
+            true,
+            Some("CmdOrCtrl+Shift+O"),
+        )?)
+        .separator()
+        .item(&PredefinedMenuItem::close_window(app, None)?)
+        .build()
+}
+
+fn build_window_menu(app: &tauri::AppHandle) -> tauri::Result<Submenu<tauri::Wry>> {
+    SubmenuBuilder::new(app, "Window")
+        .item(&PredefinedMenuItem::minimize(app, None)?)
+        .item(&PredefinedMenuItem::maximize(app, None)?)
+        .separator()
+        .item(&MenuItem::with_id(
+            app,
+            "window:main",
+            "EKO",
+            true,
+            None::<&str>,
+        )?)
+        .build()
+}
+
+// ── Opening audio files from Finder ("Open With", double-click, drag onto the Dock icon) ──
+//
+// macOS delivers these as Apple Events to the ONE running instance (LaunchServices never
+// starts a second copy of a bundled app), surfaced by Tauri as `RunEvent::Opened`. At cold
+// launch that event can arrive before the webview has loaded, so paths are parked here until
+// the frontend calls `take_open_files`; after that they are emitted live as `open-files`.
+
+#[derive(Default)]
+struct PendingOpen {
+    paths: Mutex<Vec<String>>,
+    ready: std::sync::atomic::AtomicBool,
+}
+
+fn is_supported_audio(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| eko_core::metadata::AUDIO_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
+fn deliver_open_files(app: &tauri::AppHandle, paths: Vec<String>) {
+    if paths.is_empty() {
+        return;
+    }
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+    let state = app.state::<PendingOpen>();
+    if state.ready.load(std::sync::atomic::Ordering::SeqCst) {
+        let _ = app.emit_to("main", "open-files", paths);
+    } else {
+        state.paths.lock().unwrap().extend(paths);
+    }
+}
+
+/// Called once by the frontend when it is ready to receive files. Returns anything opened
+/// before that point (cold launch from Finder) and switches to live `open-files` events.
+#[tauri::command]
+fn take_open_files(state: tauri::State<PendingOpen>) -> Vec<String> {
+    state.ready.store(true, std::sync::atomic::Ordering::SeqCst);
+    std::mem::take(&mut *state.paths.lock().unwrap())
+}
+
+/// Which of `paths` currently exist as files. Used to mark history / library entries whose
+/// file was moved or deleted. Read-only: never touches the files themselves.
+#[tauri::command]
+fn paths_exist(paths: Vec<String>) -> Vec<bool> {
+    paths
+        .iter()
+        .map(|p| std::path::Path::new(p).is_file())
+        .collect()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_mut)]
@@ -510,6 +626,7 @@ pub fn run() {
     // Both builds: the checkmark-sync map. Free needs it for the Visualizer menu (Galaxy is
     // free); the Pro build additionally uses it for the Skins menu.
     builder = builder.manage(MenuItems::default());
+    builder = builder.manage(PendingOpen::default());
 
     #[cfg(target_os = "macos")]
     {
@@ -582,10 +699,16 @@ pub fn run() {
                         Some(about),
                     )?)
                     .separator()
+                    .item(&settings_item(h)?)
+                    .separator()
                     .item(&PredefinedMenuItem::hide(h, None)?)
+                    .item(&PredefinedMenuItem::hide_others(h, None)?)
+                    .item(&PredefinedMenuItem::show_all(h, None)?)
                     .separator()
                     .item(&PredefinedMenuItem::quit(h, None)?)
                     .build()?;
+                let file_menu = build_file_menu(h)?;
+                let window_menu = build_window_menu(h)?;
                 // Edit menu — REQUIRED on macOS so Cmd+X/C/V/A (and undo/redo) work in the
                 // webview's text fields, e.g. pasting a server password on the connect screen.
                 // Without a native Edit menu, WKWebView has no key equivalents and these silently
@@ -611,7 +734,14 @@ pub fn run() {
                     }
                 }
                 let menu = MenuBuilder::new(h)
-                    .items(&[&app_menu, &edit_menu, &controls_menu, &visualizer_menu])
+                    .items(&[
+                        &app_menu,
+                        &file_menu,
+                        &edit_menu,
+                        &controls_menu,
+                        &visualizer_menu,
+                        &window_menu,
+                    ])
                     .build()?;
                 app.set_menu(menu)?;
             }
@@ -626,8 +756,25 @@ pub fn run() {
                     || id.starts_with("theme:")
                     || id.starts_with("visualizer:")
                     || id.starts_with("license:")
+                    || id.starts_with("settings:")
+                    || id.starts_with("file:")
                 {
+                    if let Some(win) = app.get_webview_window("main") {
+                        // Settings / Open act on the main window — bring it back from the
+                        // mini player or the Dock first.
+                        if id.starts_with("settings:") || id.starts_with("file:") {
+                            let _ = win.unminimize();
+                            let _ = win.show();
+                            let _ = win.set_focus();
+                        }
+                    }
                     let _ = app.emit("menu-action", id);
+                } else if id == "window:main" {
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.unminimize();
+                        let _ = win.show();
+                        let _ = win.set_focus();
+                    }
                 }
             });
 
@@ -644,6 +791,19 @@ pub fn run() {
             // main thread, which `setup` runs on.
             #[cfg(target_os = "macos")]
             media::init(&h.clone());
+
+            // Files passed on the command line (`EKO.app/Contents/MacOS/eko song.flac`, or a
+            // non-macOS launcher). Finder opens arrive as `RunEvent::Opened` instead.
+            let argv: Vec<String> = std::env::args()
+                .skip(1)
+                .filter(|a| {
+                    let p = std::path::Path::new(a);
+                    p.is_file() && is_supported_audio(p)
+                })
+                .collect();
+            if !argv.is_empty() {
+                h.state::<PendingOpen>().paths.lock().unwrap().extend(argv);
+            }
 
             // Offline cache — only compiled + initialised in Pro builds.
             // The AppHandle is needed to resolve the cache directory; `eko-core` is
@@ -712,6 +872,8 @@ pub fn run() {
             secret_delete,
             // ── Visualizer menu sync (free — Galaxy ships in every build) ───
             sync_visualizer,
+            take_open_files,
+            paths_exist,
             // ── OpenSubsonic (free — `eko-net`; credentials never reach the webview) ──
             commands::subsonic::subsonic_set_config,
             commands::subsonic::subsonic_ping,
@@ -766,10 +928,34 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
-        .run(|_app, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(|app, event| match event {
+            tauri::RunEvent::Exit => {
                 #[cfg(target_os = "macos")]
                 eko_core::coreaudio::restore_all();
             }
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            tauri::RunEvent::Opened { urls } => {
+                let paths: Vec<String> = urls
+                    .into_iter()
+                    .filter(|u| u.scheme() == "file")
+                    .filter_map(|u| u.to_file_path().ok())
+                    .filter(|p| is_supported_audio(p))
+                    .filter_map(|p| p.to_str().map(|s| s.to_string()))
+                    .collect();
+                deliver_open_files(app, paths);
+            }
+            // Clicking the Dock icon with no visible window (e.g. after ⌘W) brings the
+            // main window back instead of doing nothing.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } => {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.show();
+                    let _ = win.set_focus();
+                }
+            }
+            _ => {}
         });
 }

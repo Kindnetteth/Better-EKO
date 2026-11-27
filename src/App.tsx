@@ -2,9 +2,8 @@ import { useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
 import { PlayerApp } from "./player/PlayerApp";
-import { ConnectPanel } from "./windows/ConnectPanel";
-import { ManageServersPanel } from "./windows/ManageServersPanel";
 import { useSubsonic } from "./subsonic/useSubsonic";
 import { useLocal } from "./local/useLocal";
 import { useUiStore } from "./store/useUiStore";
@@ -12,20 +11,42 @@ import { usePlayerStore, pauseMainPoll, resumeMainPoll } from "./store/usePlayer
 import { useLicenseStore, useOfflineStore, LicenseModal } from "@pro";
 import { useUpdaterStore } from "./store/useUpdaterStore";
 import { restoreState, saveState, startAutosave } from "./store/persist";
-import { AUDIO_EXTENSIONS } from "./audio/loader";
+import { AUDIO_EXTENSIONS, pickAudioFiles } from "./audio/loader";
+import { useSettingsStore } from "./store/useSettingsStore";
+import { startAutoReconnect } from "./subsonic/reconnect";
+
+const isAudioPath = (p: string) =>
+  AUDIO_EXTENSIONS.includes(p.split(".").pop()?.toLowerCase() ?? "");
+
+/** Files from Finder / the Open dialog / a drop: play now or queue, per Settings. */
+function openFiles(paths: string[]) {
+  const audio = paths.filter(isAudioPath);
+  if (audio.length === 0) return;
+  useUiStore.getState().setPlayerView("library");
+  void usePlayerStore.getState().openFiles(audio, useSettingsStore.getState().openBehavior);
+}
 import "./App.css";
 
 function App() {
-  const source = useUiStore((s) => s.source);
-  const connected = useSubsonic((s) => s.connected);
   const compact = useUiStore((s) => s.compact);
 
   useEffect(() => {
     usePlayerStore.getState().init();
     let stopAutosave = () => {};
+    let unlistenOpen: (() => void) | null = null;
+    let disposed = false;
     restoreState().finally(() => {
       usePlayerStore.getState().resyncEngine();
       stopAutosave = startAutosave();
+      // Only now take files opened from Finder: the restored session must not overwrite
+      // them. Cold-launch opens are parked in Rust until this call; later ones arrive live.
+      void listen<string[]>("open-files", (e) => openFiles(e.payload)).then((un) => {
+        if (disposed) un();
+        else unlistenOpen = un;
+      });
+      void invoke<string[]>("take_open_files")
+        .then((paths) => openFiles(paths))
+        .catch(() => {});
     });
 
     // Load license status on boot (Pro if a valid key is present, else Free).
@@ -40,15 +61,11 @@ function App() {
 
     void useSubsonic.getState().autoConnect();
     void useLocal.getState().autoRestore();
+    const stopReconnect = startAutoReconnect();
 
     const win = getCurrentWindow();
     const unlistenP = win.onDragDropEvent((event) => {
-      if (event.payload.type === "drop") {
-        const paths = event.payload.paths.filter((p) =>
-          AUDIO_EXTENSIONS.includes(p.split(".").pop()?.toLowerCase() ?? ""),
-        );
-        if (paths.length) void usePlayerStore.getState().addPaths(paths);
-      }
+      if (event.payload.type === "drop") openFiles(event.payload.paths);
     });
 
     // Flush state synchronously right before the window actually closes. The autosave in
@@ -70,6 +87,9 @@ function App() {
     });
 
     return () => {
+      disposed = true;
+      unlistenOpen?.();
+      stopReconnect();
       stopAutosave();
       void unlistenP.then((f) => f());
       void unlistenClose.then((f) => f());
@@ -78,8 +98,15 @@ function App() {
 
   // Keyboard shortcuts (main window). Ignored while typing in the search box.
   useEffect(() => {
-    let lastVol = 0;
     const onKey = (e: KeyboardEvent) => {
+      // ⌘, also works when the native menu is unavailable (e.g. focus in the mini window).
+      if (e.metaKey && e.key === ",") {
+        e.preventDefault();
+        useSettingsStore.getState().openSettings();
+        return;
+      }
+      // Transport shortcuts are suspended while the Settings sheet is open.
+      if (useSettingsStore.getState().open) return;
       const el = document.activeElement as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
         return;
@@ -114,10 +141,12 @@ function App() {
           break;
         case "ArrowUp":
           e.preventDefault();
+          if (p.muted) p.setMuted(false);
           p.setVolume(Math.min(1, p.volume + 0.05));
           break;
         case "ArrowDown":
           e.preventDefault();
+          if (p.muted) p.setMuted(false);
           p.setVolume(Math.max(0, p.volume - 0.05));
           break;
         case "n":
@@ -133,12 +162,7 @@ function App() {
         case "m":
         case "M":
           e.preventDefault();
-          if (p.volume > 0) {
-            lastVol = p.volume;
-            p.setVolume(0);
-          } else {
-            p.setVolume(lastVol || 0.5);
-          }
+          p.toggleMute();
           break;
         default:
           break;
@@ -146,6 +170,27 @@ function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // App-menu actions: Settings (⌘,), File ▸ Open (⌘O), File ▸ Add Folder (⇧⌘O).
+  useEffect(() => {
+    const un = listen<string>("menu-action", (e) => {
+      const id = e.payload;
+      if (useUiStore.getState().compact && (id.startsWith("settings:") || id.startsWith("file:")))
+        useUiStore.getState().toggleCompact();
+      if (id === "settings:open") useSettingsStore.getState().openSettings();
+      else if (id === "file:open") void pickAudioFiles().then(openFiles);
+      else if (id === "file:add-folder")
+        void useLocal
+          .getState()
+          .pickFolder()
+          .then(() => {
+            if (useLocal.getState().roots.length) useUiStore.getState().setSource("local");
+          });
+    });
+    return () => {
+      void un.then((f) => f());
+    };
   }, []);
 
   // The mini player reads playback state straight from the Rust engine; the main window
@@ -202,8 +247,6 @@ function App() {
   return (
     <>
       <PlayerApp />
-      {source === "server" && !connected && <ConnectPanel />}
-      <ManageServersPanel />
       <LicenseModal />
     </>
   );

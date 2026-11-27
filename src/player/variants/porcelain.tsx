@@ -1,3 +1,4 @@
+import type React from "react";
 /**
  * Porcelain component variants — the free, default per-slot presentations, extracted verbatim
  * from DeckView/TransportBar so a Porcelain-preset render through the generic Shell is identical
@@ -12,22 +13,86 @@ import { useVolume } from "../../hooks/useVolume";
 import { useScrub } from "../../hooks/useScrub";
 import { useTransport } from "../../hooks/useTransport";
 
+/**
+ * Compact horizontal volume: mute button + slider. Click or drag anywhere on the track,
+ * scroll to nudge, arrow keys when focused. Muting keeps the slider position so unmute
+ * returns to it; the level is persisted with the rest of the player state.
+ */
 export function PorcelainVolume() {
   const vol = useVolume();
+  const level = vol.muted ? 0 : vol.value;
+  const pct = Math.round(level * 100);
+
+  const fromPointer = (el: HTMLElement, clientX: number) => {
+    const r = el.getBoundingClientRect();
+    return Math.min(1, Math.max(0, (clientX - r.left) / r.width));
+  };
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    vol.set(fromPointer(el, e.clientX));
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    vol.set(fromPointer(e.currentTarget, e.clientX));
+  };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const step = e.shiftKey ? 0.1 : 0.02;
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") vol.set(level + step);
+    else if (e.key === "ArrowLeft" || e.key === "ArrowDown") vol.set(level - step);
+    else if (e.key === "Home") vol.set(0);
+    else if (e.key === "End") vol.set(1);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
   return (
-    <div
-      className="knob-dial"
-      title="Volume (drag or scroll)"
-      role="slider"
-      tabIndex={0}
-      aria-label="Volume"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(((vol.deg + 135) / 270) * 100)}
-      onPointerDown={vol.onPointerDown}
-      onWheel={vol.onWheel}
-    >
-      <div className="ind" aria-hidden="true" style={{ transform: `rotate(${vol.deg}deg)` }} />
+    <div className="vol" onWheel={vol.onWheel}>
+      <button
+        className="vol-mute"
+        onClick={vol.toggleMute}
+        aria-label={vol.muted || level === 0 ? "Unmute" : "Mute"}
+        aria-pressed={vol.muted}
+        title={vol.muted ? "Unmute (M)" : "Mute (M)"}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          aria-hidden="true"
+        >
+          <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none" />
+          {level === 0 ? (
+            <path d="M16 9.5l5 5M21 9.5l-5 5" strokeLinecap="round" />
+          ) : (
+            <>
+              <path d="M15.5 9.2a4 4 0 0 1 0 5.6" strokeLinecap="round" />
+              {level > 0.5 && <path d="M18.2 6.6a7.6 7.6 0 0 1 0 10.8" strokeLinecap="round" />}
+            </>
+          )}
+        </svg>
+      </button>
+      <div
+        className="vol-track"
+        role="slider"
+        tabIndex={0}
+        aria-label="Volume"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct}
+        aria-valuetext={vol.muted ? "Muted" : `${pct}%`}
+        title={vol.muted ? "Muted" : `Volume ${pct}%`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onKeyDown={onKeyDown}
+      >
+        <div className="vol-fill" style={{ width: `${level * 100}%` }} />
+        <div className="vol-thumb" style={{ left: `${level * 100}%` }} />
+      </div>
     </div>
   );
 }

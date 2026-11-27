@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useUiStore } from "../store/useUiStore";
 import { useSubsonic } from "../subsonic/useSubsonic";
 import { useLocal } from "../local/useLocal";
+import { useLocalPlaylists } from "../local/useLocalPlaylists";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { usePlayerStore } from "../store/usePlayerStore";
 import {
   useSmartPlaylistStore,
@@ -38,6 +40,8 @@ export interface LibraryDetail {
   coverPath?: string;
   tracks: Track[];
   from?: string;
+  /** Set when the detail is a LOCAL playlist (editable). */
+  localPlaylistId?: string;
 }
 export interface LibraryFolder {
   path: string;
@@ -52,7 +56,7 @@ export interface LibraryArtist {
 export interface LibraryCapabilities {
   tracksIndex: boolean; // a flat all-tracks list (local always; server once indexed)
   folders: boolean; // browse by containing folder (local only)
-  playlists: boolean; // server playlists (server only)
+  playlists: boolean; // server playlists, or EKO's own playlists for local files
 }
 
 /** Replace the queue with `tracks` and start at `i` (shared by rows + menus). */
@@ -73,7 +77,8 @@ export function useLibrary() {
     .toLowerCase();
 
   const subAlbums = useSubsonic((s) => s.albums);
-  const playlists = useSubsonic((s) => s.playlists);
+  const serverPlaylists = useSubsonic((s) => s.playlists);
+  const localPlaylists = useLocalPlaylists((s) => s.playlists);
   const connected = useSubsonic((s) => s.connected);
   const albumsLoading = useSubsonic((s) => s.albumsLoading);
   const searchResults = useSubsonic((s) => s.searchResults);
@@ -204,8 +209,25 @@ export function useLibrary() {
     // doesn't support the empty-query trick, and Tracks explains itself instead of pretending.
     tracksIndex: source === "local" || serverSearchActive || songsLoading || serverSongs.length > 0,
     folders: source === "local",
-    playlists: source === "server",
+    playlists: true,
   };
+
+  const playlists = useMemo(
+    () =>
+      source === "server"
+        ? serverPlaylists
+        : localPlaylists.map((p) => ({ id: p.id, name: p.name, songCount: p.tracks.length })),
+    [source, serverPlaylists, localPlaylists],
+  );
+
+  // Keep an open local playlist in step with edits (remove / rename).
+  useEffect(() => {
+    if (!detail?.localPlaylistId) return;
+    const pl = localPlaylists.find((p) => p.id === detail.localPlaylistId);
+    if (!pl) setDetail(null);
+    else if (pl.tracks !== detail.tracks || pl.name !== detail.name)
+      setDetail({ ...detail, name: pl.name, tracks: pl.tracks });
+  }, [localPlaylists, detail]);
 
   // ---- navigation ----
   const openAlbum = async (id: string) => {
@@ -232,6 +254,20 @@ export function useLibrary() {
     }
   };
   const openPlaylist = async (id: string) => {
+    if (source === "local") {
+      const pl = useLocalPlaylists.getState().playlists.find((p) => p.id === id);
+      if (pl)
+        setDetail({
+          name: pl.name,
+          artist: "Playlist",
+          cover: null,
+          coverPath: pl.tracks[0]?.path,
+          tracks: pl.tracks,
+          from: "Playlists",
+          localPlaylistId: pl.id,
+        });
+      return;
+    }
     const { name, tracks } = await useSubsonic.getState().openPlaylist(id);
     setDetail({ name, artist: "Playlist", cover: null, tracks, from: "Playlists" });
   };
@@ -282,6 +318,44 @@ export function useLibrary() {
     if (source === "server") return (await useSubsonic.getState().openAlbum(c.id)).tracks;
     return useLocal.getState().openAlbum(c.id)?.tracks ?? [];
   };
+  /** "Add to playlist" entries for local tracks (EKO's own playlists). */
+  const localPlaylistItems = (get: () => Track[] | Promise<Track[]>): MenuItem[] => {
+    if (source !== "local") return [];
+    const lp = useLocalPlaylists.getState();
+    const items: MenuItem[] = [{ separator: true }];
+    items.push({
+      label: "Add to New Playlist",
+      onSelect: () => void Promise.resolve(get()).then((t) => lp.create(undefined, t)),
+    });
+    for (const p of lp.playlists.slice(0, 10)) {
+      if (p.id === detail?.localPlaylistId) continue;
+      items.push({
+        label: `Add to “${p.name}”`,
+        onSelect: () => void Promise.resolve(get()).then((t) => lp.addTracks(p.id, t)),
+      });
+    }
+    return items;
+  };
+  /** Library maintenance for local files. Never deletes anything on disk. */
+  const localFileItems = (get: () => Track[] | Promise<Track[]>, one?: Track): MenuItem[] => {
+    if (source !== "local") return [];
+    const items: MenuItem[] = [{ separator: true }];
+    if (one?.path)
+      items.push({
+        label: "Show in Finder",
+        onSelect: () => void revealItemInDir(one.path).catch(() => {}),
+      });
+    items.push({
+      label: "Remove from Library",
+      danger: true,
+      onSelect: () =>
+        void Promise.resolve(get()).then((t) =>
+          useLocal.getState().removeTracks(t.map((x) => x.path)),
+        ),
+    });
+    return items;
+  };
+
   const albumMenuItems = (c: LibraryCard): MenuItem[] => {
     const items: MenuItem[] = [
       { label: "Play album", onSelect: () => void tracksForCard(c).then((t) => playFrom(t, 0)) },
@@ -318,6 +392,8 @@ export function useLibrary() {
     if (source === "server") {
       items.push(...offlineAlbumMenuItems(c.id));
     }
+    items.push(...localPlaylistItems(() => tracksForCard(c)));
+    items.push(...localFileItems(() => tracksForCard(c)));
     return items;
   };
   const trackMenuItems = (tracks: Track[], i: number): MenuItem[] => {
@@ -341,6 +417,15 @@ export function useLibrary() {
     // check needed: the helper omits the item for anything without a `subsonicId`, which is
     // exactly what a local file is.
     items.push(...offlineTrackMenuItems(track));
+    items.push(...localPlaylistItems(() => [track]));
+    if (detail?.localPlaylistId) {
+      const plId = detail.localPlaylistId;
+      items.push({
+        label: "Remove from Playlist",
+        onSelect: () => useLocalPlaylists.getState().removeAt(plId, i),
+      });
+    }
+    items.push(...localFileItems(() => [track], track));
     return items;
   };
 

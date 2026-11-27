@@ -17,7 +17,8 @@ export type LibSection =
   | "folders"
   | "playlists"
   | "offline"
-  | "smart-playlists";
+  | "smart-playlists"
+  | "history";
 export type LibSort = "name" | "artist" | "year";
 export type Theme = "light" | "dark";
 export type Accent = "orange" | "violet" | "blue" | "teal" | "graphite" | "cyan";
@@ -48,6 +49,23 @@ const initialAccent = (): Accent => {
     return v && ACCENTS.some((a) => a.id === v) ? v : "orange";
   } catch {
     return "orange";
+  }
+};
+
+/** The last music source the user chose. First run (nothing saved) starts on LOCAL, so the
+ *  app is usable without configuring a server — and a saved server choice is never
+ *  "forgotten" into a connect popup on the next launch. */
+const SOURCE_KEY = "eko.source";
+const initialSource = (): Source => {
+  try {
+    const v = localStorage.getItem(SOURCE_KEY);
+    if (v === "server" || v === "local") return v;
+    // Upgrading users who already configured a server keep landing on it.
+    const servers = localStorage.getItem("eko.servers");
+    const legacy = localStorage.getItem("eko.subsonic");
+    return (servers && servers !== "[]") || legacy ? "server" : "local";
+  } catch {
+    return "local";
   }
 };
 
@@ -125,7 +143,7 @@ export const useUiStore = create<UiState>((set) => ({
   plVisible: true,
   alwaysOnTop: false,
   presetsOpen: false,
-  source: "server",
+  source: initialSource(),
   playerView: "library",
   libSection: "albums",
   librarySort: "artist",
@@ -144,7 +162,14 @@ export const useUiStore = create<UiState>((set) => ({
   togglePl: () => set((s) => ({ plVisible: !s.plVisible })),
   toggleAlwaysOnTop: () => set((s) => ({ alwaysOnTop: !s.alwaysOnTop })),
   setPresetsOpen: (v) => set({ presetsOpen: v }),
-  setSource: (s) => set({ source: s }),
+  setSource: (s) => {
+    try {
+      localStorage.setItem(SOURCE_KEY, s);
+    } catch {
+      /* ignore */
+    }
+    set({ source: s });
+  },
   setPlayerView: (v) => set({ playerView: v }),
   setLibSection: (s) => set({ libSection: s }),
   setLibrarySort: (s) => set({ librarySort: s }),
