@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useUiStore } from "../store/useUiStore";
 import { Slot } from "./Slot";
 import { LocalCover } from "./LocalCover";
@@ -18,6 +19,15 @@ export function TransportShell() {
   const toggleLyrics = useUiStore((s) => s.toggleLyrics);
   const playError = usePlayerStore((s) => s.playError);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
+  // A skipped (unplayable) track is announced for a few seconds even while playback goes on.
+  const [recentError, setRecentError] = useState(false);
+  useEffect(() => {
+    if (!playError) return;
+    setRecentError(true);
+    const t = setTimeout(() => setRecentError(false), 6000);
+    return () => clearTimeout(t);
+  }, [playError]);
+  const showError = !!playError && (!isPlaying || recentError);
 
   return (
     <footer className="bar">
@@ -41,8 +51,8 @@ export function TransportShell() {
           <div className="tt">
             <Marquee text={np.title} />
           </div>
-          <div className="ar" role={playError && !isPlaying ? "alert" : undefined}>
-            {playError && !isPlaying ? (
+          <div className="ar" role={showError ? "alert" : undefined}>
+            {showError ? (
               <span className="set-warn">{playError}</span>
             ) : np.hasTrack ? (
               (np.artist ?? "")

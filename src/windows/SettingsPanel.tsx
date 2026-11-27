@@ -205,6 +205,7 @@ function AudioTab() {
           </span>
         </Row>
       </Section>
+      <AnalyzerSection />
       <Section title="Processing">
         <Row
           label="ReplayGain"
@@ -233,6 +234,49 @@ function AudioTab() {
         </Row>
       </Section>
     </>
+  );
+}
+
+function AnalyzerSection() {
+  const colors = useSettingsStore((s) => s.spectrumColors);
+  const slope = useSettingsStore((s) => s.spectrumSlope);
+  const peaks = useSettingsStore((s) => s.spectrumPeaks);
+  const set = useSettingsStore((s) => s.set);
+  return (
+    <Section title="Spectrum analyzer">
+      <Row
+        label="Colors"
+        hint="Split colors lows (below 250 Hz) red, mids green and highs (above 4 kHz) blue."
+      >
+        <Seg
+          label="Analyzer colors"
+          value={colors}
+          options={[
+            ["mono", "Mono"],
+            ["split", "Split bands"],
+          ]}
+          onChange={(v) => set("spectrumColors", v)}
+        />
+      </Row>
+      <Row
+        label="Slope"
+        hint="Display tilt around 1 kHz. 0 shows raw levels; 3 dB/oct makes pink noise look flat; 4.5 matches most mixing analyzers."
+      >
+        <Seg
+          label="Analyzer slope"
+          value={String(slope) as "0" | "3" | "4.5"}
+          options={[
+            ["0", "0"],
+            ["3", "3 dB/oct"],
+            ["4.5", "4.5 dB/oct"],
+          ]}
+          onChange={(v) => set("spectrumSlope", Number(v) as 0 | 3 | 4.5)}
+        />
+      </Row>
+      <Row label="Peak hold" hint="Holds each band's peak for one second.">
+        <Toggle label="Peak hold" on={peaks} onChange={(v) => set("spectrumPeaks", v)} />
+      </Row>
+    </Section>
   );
 }
 

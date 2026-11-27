@@ -3,6 +3,7 @@ import { useHistoryStore, type HistoryEntry } from "../store/useHistoryStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSubsonic } from "../subsonic/useSubsonic";
 import { useUiStore } from "../store/useUiStore";
+import { useLocal } from "../local/useLocal";
 import { coverAt } from "../subsonic/nativeSubsonic";
 import { LocalCover } from "./LocalCover";
 import { useContextMenu } from "./ContextMenu";
@@ -42,6 +43,11 @@ export function HistoryView() {
   const query = useUiStore((s) => s.query)
     .trim()
     .toLowerCase();
+  const localAlbums = useLocal((s) => s.albums);
+  const inLibrary = useMemo(
+    () => new Set(localAlbums.flatMap((a) => a.tracks.map((t) => t.path))),
+    [localAlbums],
+  );
   const [limit, setLimit] = useState(PAGE);
   const [confirmClear, setConfirmClear] = useState(false);
   const { open: openMenu, menu } = useContextMenu();
@@ -143,6 +149,18 @@ export function HistoryView() {
                       disabled: !!reason,
                       onSelect: () => usePlayerStore.getState().addToQueue([t]),
                     },
+                    ...(t.subsonicId
+                      ? []
+                      : [
+                          { separator: true as const },
+                          inLibrary.has(t.path)
+                            ? { label: "In Library", disabled: true, onSelect: () => {} }
+                            : {
+                                label: "Add to Library",
+                                disabled: !!reason,
+                                onSelect: () => void useLocal.getState().addFiles([t.path]),
+                              },
+                        ]),
                     { separator: true },
                     {
                       label: "Remove from History",

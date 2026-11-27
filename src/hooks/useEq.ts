@@ -28,7 +28,8 @@ export function useEq() {
   const setFromRail = (i: number, clientY: number, rail: HTMLElement) => {
     const r = rail.getBoundingClientRect();
     const t = 1 - Math.min(1, Math.max(0, (clientY - r.top) / r.height));
-    setBand(i, EQ_GAIN_MIN + t * (EQ_GAIN_MAX - EQ_GAIN_MIN));
+    // Snap to 0.5 dB steps so values are readable and 0 dB is easy to hit.
+    setBand(i, Math.round((EQ_GAIN_MIN + t * (EQ_GAIN_MAX - EQ_GAIN_MIN)) * 2) / 2);
   };
   const railHandlers = (i: number) => ({
     onPointerDown: (e: React.PointerEvent) => {

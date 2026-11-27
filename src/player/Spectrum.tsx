@@ -113,7 +113,7 @@ export function Spectrum({ bands = 36, bargap = 2, dots = false, className }: Pr
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, [bands, bargap, dots]);
+  }, [bands, bargap, dots, read]);
 
   return <canvas ref={cvs} className={className} aria-hidden="true" role="presentation" />;
 }

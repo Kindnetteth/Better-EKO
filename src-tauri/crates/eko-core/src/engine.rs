@@ -192,12 +192,22 @@ impl MediaSource for HttpSource {
     }
 }
 
-/// FFT window length in samples. 1024 gives ~43 Hz bin resolution at 44.1 kHz,
-/// which is more than enough for a 32-band log display.
-const FFT_N: usize = 1024;
+/// FFT window length in samples. 4096 gives ~10.8 Hz bins at 44.1 kHz (~23 Hz at 96 kHz),
+/// fine enough that the 20–100 Hz region gets real bins of its own instead of the whole
+/// bottom octave collapsing into one 43 Hz bin (which 1024 did).
+const FFT_N: usize = 4096;
 
-/// Number of log-spaced frequency bands in the spectrum display.
+/// Number of log-spaced bands in the normalised 0..1 feed (`bands()`), used by the meter,
+/// mini EQ and visualizers.
 const N_BANDS: usize = 32;
+
+/// Number of log-spaced bands in the calibrated dBFS analyzer feed (`spectrum_db()`).
+pub const SPEC_BANDS: usize = 96;
+/// Analyzer frequency range (Hz).
+pub const SPEC_LO_HZ: f32 = 20.0;
+pub const SPEC_HI_HZ: f32 = 20_000.0;
+/// Floor for the dB feed.
+const SPEC_FLOOR_DB: f32 = -120.0;
 
 /// Centre frequencies (Hz) of the 10 EQ bands. Matches classic hardware parametric EQ
 /// positions: 60 Hz sub, 170 Hz bass, 310 Hz low-mid, 600 Hz mid, 1 kHz presence,
@@ -451,6 +461,8 @@ struct Shared {
     done: AtomicBool,
     device: Mutex<String>,
     bands: Mutex<Vec<f32>>,
+    /// Calibrated spectrum, dBFS per band (see `analyze`).
+    spectrum: Mutex<Vec<f32>>,
     samples: Mutex<Vec<f32>>,
     /// Lock-free DSP parameter handoff.
     dsp_input: Mutex<triple_buffer::Input<DspSnapshot>>,
@@ -709,53 +721,112 @@ fn pick_config(
 
 /// FFT a window of the currently-playing audio into 32 log-spaced band magnitudes.
 #[allow(clippy::needless_range_loop)]
+/// Peak level (dBFS) per log-spaced band from a one-sided power spectrum.
+///
+/// `amp2[k]` is the squared *sine amplitude* in bin `k` (a full-scale sine reads 1.0 at its
+/// bin). Each band reports the strongest bin inside it, so a tone reads its true level
+/// regardless of band width; a band narrower than one bin (the low end) interpolates the
+/// spectrum at the band centre instead of repeating a neighbour's value.
+fn band_levels_db(amp2: &[f32], df: f32, lo: f32, hi: f32, n: usize) -> Vec<f32> {
+    let ratio = (hi / lo).ln();
+    let last = amp2.len().saturating_sub(1);
+    (0..n)
+        .map(|b| {
+            let f0 = lo * (ratio * b as f32 / n as f32).exp();
+            let f1 = lo * (ratio * (b as f32 + 1.0) / n as f32).exp();
+            let k0 = (f0 / df).ceil() as usize;
+            let k1 = ((f1 / df).ceil() as usize).min(last + 1);
+            let p = if k0 < k1 {
+                amp2[k0..k1].iter().copied().fold(0.0f32, f32::max)
+            } else {
+                // No bin centre inside the band: linear interpolation at its (log) centre.
+                let x = ((f0 * f1).sqrt() / df).min(last as f32);
+                let i = x.floor() as usize;
+                let t = x - i as f32;
+                let a = amp2[i.min(last)];
+                let c = amp2[(i + 1).min(last)];
+                a + (c - a) * t
+            };
+            (10.0 * p.max(1e-12).log10()).max(SPEC_FLOOR_DB)
+        })
+        .collect()
+}
+
+fn hann() -> &'static [f32] {
+    static W: std::sync::OnceLock<Vec<f32>> = std::sync::OnceLock::new();
+    W.get_or_init(|| {
+        (0..FFT_N)
+            .map(|i| 0.5 - 0.5 * (2.0 * PI * i as f32 / FFT_N as f32).cos())
+            .collect()
+    })
+}
+
+/// Spectrum analysis of what is currently audible.
+///
+/// * The window ENDS at the playhead (`pos`), i.e. it covers the last ~93 ms the listener
+///   actually heard, rather than audio that has not played yet.
+/// * Left and right are analysed separately and their powers averaged, so out-of-phase
+///   content is not cancelled the way a mono sum would.
+/// * Levels are calibrated to dBFS: Hann coherent gain is removed, so a full-scale sine
+///   reads 0 dB.
+/// * Two feeds are produced from the same FFT: a 96-band dBFS spectrum (20 Hz–20 kHz) for
+///   the analyzer, and the legacy 32-band 0..1 feed for meters/visualizers, now with real
+///   log spacing plus a 3 dB/octave tilt (pivot 1 kHz) mapped over a 72 dB range.
 fn analyze(shared: &Shared, fft: &StdArc<dyn Fft<f32>>, fbuf: &mut [Complex<f32>]) {
     if !shared.playing.load(Ordering::Relaxed) || shared.paused.load(Ordering::Relaxed) {
-        let mut g = shared.bands.lock().unwrap();
-        for x in g.iter_mut() {
+        for x in shared.bands.lock().unwrap().iter_mut() {
             *x *= 0.85;
+        }
+        for x in shared.spectrum.lock().unwrap().iter_mut() {
+            *x = (*x - 3.0).max(SPEC_FLOOR_DB);
         }
         return;
     }
     let ch = (shared.channels.load(Ordering::Relaxed) as usize).max(1);
+    let rate = shared.rate.load(Ordering::Relaxed).max(1) as f32;
+    let win = hann();
+    let half = FFT_N / 2;
+    let mut power = vec![0f32; half + 1];
+    let n_an = ch.min(2);
     {
         let buf = shared.samples.lock().unwrap();
         let frames = buf.len() / ch;
         if frames < FFT_N {
             return;
         }
-        let start = (shared.pos.load(Ordering::Relaxed) / ch).min(frames - FFT_N);
-        for i in 0..FFT_N {
-            let fi = start + i;
-            let mut s = 0.0;
-            for c in 0..ch {
-                s += buf[fi * ch + c];
+        let play = (shared.pos.load(Ordering::Relaxed) / ch).min(frames);
+        let start = play.saturating_sub(FFT_N).min(frames - FFT_N);
+        for c in 0..n_an {
+            for i in 0..FFT_N {
+                fbuf[i] = Complex::new(buf[(start + i) * ch + c] * win[i], 0.0);
             }
-            s /= ch as f32;
-            let w = 0.5 - 0.5 * (2.0 * PI * i as f32 / (FFT_N as f32 - 1.0)).cos();
-            fbuf[i] = Complex::new(s * w, 0.0);
+            fft.process(fbuf);
+            for (k, p) in power.iter_mut().enumerate() {
+                *p += fbuf[k].norm_sqr();
+            }
         }
     }
-    fft.process(fbuf);
-    let bins = FFT_N / 2;
-    let mut bands = vec![0f32; N_BANDS];
-    for b in 0..N_BANDS {
-        let lo = (bins as f32).powf(b as f32 / N_BANDS as f32) as usize;
-        let hi = ((bins as f32).powf((b as f32 + 1.0) / N_BANDS as f32) as usize)
-            .max(lo + 1)
-            .min(bins);
-        let mut m = 0.0;
-        let mut n = 0usize;
-        for k in lo..hi {
-            m += fbuf[k].norm();
-            n += 1;
-        }
-        if n > 0 {
-            m /= n as f32;
-        }
-        bands[b] = (m / (FFT_N as f32 * 0.25)).sqrt().min(1.0);
+    // |X| of a sine of amplitude A with a Hann window is A·N/4 → A² = |X|²·16/N².
+    let scale = 16.0 / (FFT_N as f32 * FFT_N as f32) / n_an as f32;
+    for p in power.iter_mut() {
+        *p *= scale;
     }
-    *shared.bands.lock().unwrap() = bands;
+    let df = rate / FFT_N as f32;
+    let hi = SPEC_HI_HZ.min(rate * 0.5);
+    *shared.spectrum.lock().unwrap() =
+        band_levels_db(&power, df, SPEC_LO_HZ, hi, SPEC_BANDS);
+
+    let ratio = (hi / SPEC_LO_HZ).ln();
+    let legacy = band_levels_db(&power, df, SPEC_LO_HZ, hi, N_BANDS)
+        .into_iter()
+        .enumerate()
+        .map(|(b, db)| {
+            let fc = SPEC_LO_HZ * (ratio * (b as f32 + 0.5) / N_BANDS as f32).exp();
+            let tilted = db + 3.0 * (fc / 1000.0).log2();
+            ((tilted + 72.0) / 72.0).clamp(0.0, 1.0)
+        })
+        .collect();
+    *shared.bands.lock().unwrap() = legacy;
 }
 
 /// How a session gets its first item.
@@ -1416,6 +1487,7 @@ fn new_shared(
         done: AtomicBool::new(false),
         device: Mutex::new(String::new()),
         bands: Mutex::new(vec![0.0; N_BANDS]),
+        spectrum: Mutex::new(vec![SPEC_FLOOR_DB; SPEC_BANDS]),
         samples: Mutex::new(Vec::new()),
         dsp_input: Mutex::new(dsp_input),
         vol: AtomicU32::new(settings.vol_gain.to_bits()),
@@ -1715,6 +1787,16 @@ impl Engine {
     }
 
     /// Return the latest 32-band spectrum magnitudes (0.0–1.0, log-spaced).
+    /// Calibrated analyzer feed: dBFS per band, [`SPEC_BANDS`] log-spaced bands from
+    /// [`SPEC_LO_HZ`] to [`SPEC_HI_HZ`] (capped at Nyquist). Empty with no session.
+    pub fn spectrum_db(&self) -> Vec<f32> {
+        let guard = self.shared.0.lock().unwrap();
+        guard
+            .as_ref()
+            .map(|sh| sh.spectrum.lock().unwrap().clone())
+            .unwrap_or_default()
+    }
+
     pub fn bands(&self) -> Vec<f32> {
         let guard = self.shared.0.lock().unwrap();
         guard
@@ -1953,6 +2035,44 @@ mod tests {
     fn resample_identity_when_equal() {
         let d = vec![0.0, 1.0, 0.0, -1.0];
         assert_eq!(resample(&d, 1, 48_000, 48_000), d);
+    }
+
+    #[test]
+    fn analyzer_bands_read_a_tone_at_its_level_and_frequency() {
+        // A -6 dBFS 1 kHz sine through the same window/FFT/scaling as `analyze`.
+        let rate = 48_000.0f32;
+        let mut planner = FftPlanner::<f32>::new();
+        let fft = planner.plan_fft_forward(FFT_N);
+        let win = hann();
+        let amp = 0.5f32;
+        let mut buf: Vec<Complex<f32>> = (0..FFT_N)
+            .map(|i| Complex::new(amp * (2.0 * PI * 1000.0 * i as f32 / rate).sin() * win[i], 0.0))
+            .collect();
+        fft.process(&mut buf);
+        let scale = 16.0 / (FFT_N as f32 * FFT_N as f32);
+        let power: Vec<f32> = buf[..=FFT_N / 2].iter().map(|c| c.norm_sqr() * scale).collect();
+        let db = band_levels_db(&power, rate / FFT_N as f32, SPEC_LO_HZ, SPEC_HI_HZ, SPEC_BANDS);
+        let (loudest, level) = db
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+            .map(|(i, v)| (i, *v))
+            .unwrap();
+        let ratio = (SPEC_HI_HZ / SPEC_LO_HZ).ln();
+        let f0 = SPEC_LO_HZ * (ratio * loudest as f32 / SPEC_BANDS as f32).exp();
+        let f1 = SPEC_LO_HZ * (ratio * (loudest as f32 + 1.0) / SPEC_BANDS as f32).exp();
+        assert!(f0 <= 1000.0 && 1000.0 < f1 * 1.05, "tone landed in {f0}..{f1} Hz");
+        // Hann scalloping is at most ~1.4 dB.
+        assert!((level - -6.02).abs() < 1.6, "level {level} dBFS");
+        // Far-away bands are far down (window sidelobes).
+        assert!(db[0] < -80.0 && db[SPEC_BANDS - 1] < -80.0);
+        // Low bands narrower than a bin still differ from each other (no duplicated bars).
+        let mut low = power.clone();
+        for (k, p) in low.iter_mut().enumerate() {
+            *p = k as f32; // a ramp, so interpolation shows
+        }
+        let lowdb = band_levels_db(&low, rate / FFT_N as f32, SPEC_LO_HZ, SPEC_HI_HZ, SPEC_BANDS);
+        assert!(lowdb[0] < lowdb[3] && lowdb[3] < lowdb[6]);
     }
 
     #[test]

@@ -171,8 +171,15 @@ pub struct PlayerCore {
     scrobbled: bool,
     sleep_deadline_ms: Option<u64>,
     error: Option<String>,
+    /// Unopenable items skipped in a row during auto-advance (see `MAX_SKIPS`).
+    skips: u32,
     rng: u64,
 }
+
+/// How many unopenable items in a row auto-advance skips before it stops. Enough to step
+/// over a few moved/deleted files; small enough that an unreachable server (where every
+/// item fails) stops quickly instead of running through the whole queue.
+const MAX_SKIPS: u32 = 3;
 
 impl PlayerCore {
     /// `seed` drives shuffle. Any value works.
@@ -193,6 +200,7 @@ impl PlayerCore {
             scrobbled: false,
             sleep_deadline_ms: None,
             error: None,
+            skips: 0,
             rng: seed | 1,
         }
     }
@@ -612,6 +620,10 @@ impl PlayerCore {
             if !view.playing {
                 fx.extend(self.session_ended(view));
             } else if !view.paused {
+                if view.pos_ms > 1_000 {
+                    // Something is genuinely playing again.
+                    self.skips = 0;
+                }
                 fx.extend(self.submit_scrobble_when_due(view));
             }
         }
@@ -677,12 +689,29 @@ impl PlayerCore {
                 fx
             }
             EndReason::OpenFailed { uid } => {
-                let title = self.item(uid).map(|i| i.title.clone()).unwrap_or_default();
-                if let Some(i) = self.index_of(uid) {
+                let uid = uid.clone();
+                let title = self.item(&uid).map(|i| i.title.clone()).unwrap_or_default();
+                if let Some(i) = self.index_of(&uid) {
                     self.queue.set_position(i);
                     self.detached = None;
                 }
-                self.error = Some(format!("Couldn't play {title}"));
+                let message = format!("Couldn't play {title}");
+                // Auto-advance hit a file that was moved/deleted (or an item that will not
+                // open): skip it like any desktop player, up to MAX_SKIPS in a row.
+                if !self.stop_after_current && self.skips < MAX_SKIPS {
+                    if let Some(next) = self.successor(&uid) {
+                        if next.uid != uid {
+                            if let Some(i) = self.index_of(&next.uid) {
+                                self.skips += 1;
+                                let fx = self.start(i, 0);
+                                self.error = Some(message);
+                                return fx;
+                            }
+                        }
+                    }
+                }
+                self.skips = 0;
+                self.error = Some(message);
                 self.stop()
             }
             EndReason::QueueEnd | EndReason::None => {
@@ -1121,7 +1150,7 @@ mod tests {
     }
 
     #[test]
-    fn a_track_that_will_not_open_stops_with_its_name_rather_than_skipping_ahead() {
+    fn a_track_that_will_not_open_is_skipped_and_named() {
         let mut c = core_playing(&["a", "b", "c"], "a");
         let ended = SessionView {
             playing: false,
@@ -1129,11 +1158,31 @@ mod tests {
             ..playing("a", 200_000)
         };
         let fx = c.tick(&ended, 0);
-        assert_eq!(started(&fx), None);
-        assert!(fx.contains(&Effect::Stop));
+        assert!(fx.contains(&Effect::TrackStarted(file("c"))), "{fx:?}");
         let snap = c.snapshot(&idle(), 0);
         assert_eq!(snap.error.as_deref(), Some("Couldn't play B"));
-        assert_eq!(snap.uid.as_deref(), Some("b"));
+        assert_eq!(snap.uid.as_deref(), Some("c"));
+    }
+
+    #[test]
+    fn skipping_stops_after_a_few_unopenable_items_in_a_row() {
+        let mut c = core_playing(&["a", "b", "c", "d", "e", "f"], "a");
+        let mut last = "a".to_string();
+        for (n, uid) in ["b", "c", "d", "e"].iter().enumerate() {
+            let ended = SessionView {
+                playing: false,
+                end: EndReason::OpenFailed { uid: (*uid).into() },
+                ..playing(&last, 0)
+            };
+            let fx = c.tick(&ended, 0);
+            if n < MAX_SKIPS as usize {
+                assert!(started(&fx).is_some(), "skip {n} should start the next item");
+            } else {
+                assert!(fx.contains(&Effect::Stop), "should stop after {MAX_SKIPS} skips");
+            }
+            last = (*uid).into();
+        }
+        assert_eq!(c.snapshot(&idle(), 0).error.as_deref(), Some("Couldn't play E"));
     }
 
     #[test]

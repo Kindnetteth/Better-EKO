@@ -7,34 +7,30 @@ import { ParametricEqPanel } from "@pro";
 import { useNowPlaying } from "../hooks/useNowPlaying";
 import { useEq } from "../hooks/useEq";
 import { useTransport } from "../hooks/useTransport";
-import { useSignalPath } from "../hooks/useSignalPath";
 import { usePlayerStore } from "../store/usePlayerStore";
 import type { Track } from "../types";
+import { formatTime } from "../lib/format";
 
 /**
- * Generic Now-Playing deck — the same layout/chrome as DeckView, but the spectrum and EQ are
- * SLOTS resolved to the active preset's variant (Porcelain faders / Studio knobs / …). The
- * display, signal path and EQ-side (preset + preamp) are shared chrome, token-skinned by palette.
+ * Now Playing: artwork + track info + signal path, the spectrum analyzer, then the EQ. The
+ * spectrum and EQ are SLOTS resolved to the active preset's variant; the rest is shared chrome.
  */
-function fmt(t: Track | null) {
-  if (!t) return { container: "—", rate: "—" };
+function container(t: Track | null): string | null {
+  if (!t) return null;
+  const ext = (t.path.split(".").pop() ?? "").toLowerCase();
   const m = t.mime ?? "";
-  const container = m.includes("flac")
-    ? "FLAC"
-    : m.includes("mpeg")
-      ? "MP3"
-      : m.includes("mp4") || m.includes("aac")
-        ? "AAC/ALAC"
-        : m.includes("wav")
-          ? "WAV"
-          : m.includes("ogg") || m.includes("opus")
-            ? "OGG"
-            : "AUDIO";
-  const rate = t.sampleRate
-    ? `${(t.sampleRate / 1000).toFixed(t.sampleRate % 1000 ? 1 : 0)}k`
-    : "—";
-  return { container, rate };
+  if (m.includes("flac") || ext === "flac") return "FLAC";
+  if (m.includes("mpeg") || ext === "mp3") return "MP3";
+  if (ext === "m4a" || ext === "m4b" || m.includes("mp4")) return "M4A";
+  if (m.includes("aac") || ext === "aac") return "AAC";
+  if (m.includes("wav")) return "WAV";
+  if (m.includes("aiff")) return "AIFF";
+  if (m.includes("ogg")) return "OGG";
+  if (ext === "caf") return "CAF";
+  return ext ? ext.toUpperCase() : null;
 }
+
+const LOSSY = new Set(["MP3", "AAC", "OGG"]);
 
 export function DeckShell() {
   const presetsOpen = useUiStore((s) => s.presetsOpen);
@@ -42,73 +38,66 @@ export function DeckShell() {
   const np = useNowPlaying();
   const eq = useEq();
   const eqMode = usePlayerStore((s) => s.eqMode);
+  const eqEnabled = usePlayerStore((s) => s.eqEnabled);
+  const queueLen = usePlayerStore((s) => s.tracks.length);
+  const index = usePlayerStore((s) => s.currentIndex);
   const { isPlaying } = useTransport();
-  const { info: engineInfo } = useSignalPath();
   const cur = np.track;
-  const f = fmt(cur);
+  const kind = container(cur);
+  // Artist / album line, with sensible fallbacks for untagged files.
+  const folder = cur && !cur.subsonicId ? cur.path.split("/").slice(-2, -1)[0] : undefined;
+  const sub = cur
+    ? [cur.artist, cur.album].filter(Boolean).join(" — ") || folder || "Unknown artist"
+    : "Pick something to play";
+  const cover = np.coverUrl(400);
 
   return (
-    <div className="view deck">
-      <div className="deck-disp">
-        <div className="art">
-          {np.coverUrl(200) ? (
-            <img src={np.coverUrl(200) ?? ""} alt="" />
+    <div className="view deck np-deck">
+      <section className="np-hero">
+        <div className="np-art">
+          {cover ? (
+            <img src={cover} alt="" />
           ) : np.coverPath ? (
             <LocalCover path={np.coverPath} />
           ) : null}
+          {/* Shown behind the image; visible only when there is no artwork. */}
+          <svg className="np-art__ph" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 18V5l12-2v13" />
+            <circle cx="6" cy="18" r="3" />
+            <circle cx="18" cy="16" r="3" />
+          </svg>
         </div>
-        <div className="well">
-          <div className="screen">
-            <div className="vfd" style={{ flex: 1, minWidth: 0 }}>
-              <div className="lab">
-                NOW PLAYING
-                <span className={`eqglyph${isPlaying ? "" : " paused"}`}>
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              </div>
-              <div style={{ fontSize: 19, fontWeight: 600, color: "var(--ink)", marginTop: 6 }}>
-                <Marquee text={cur?.title ?? "—"} />
-              </div>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: "var(--ink-3)",
-                  marginTop: 5,
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                }}
-              >
-                {cur
-                  ? `${cur.artist ?? ""}${cur.album ? " · " + cur.album : ""}`
-                  : "Nothing playing"}
-              </div>
-            </div>
-            <div className="vfd" style={{ textAlign: "right", flex: "0 0 auto", paddingLeft: 16 }}>
-              <div className="lab">FORMAT</div>
-              <div style={{ fontSize: 16, fontWeight: 600, color: "var(--ink)", marginTop: 6 }}>
-                {f.container} {f.rate}
-              </div>
-              <div style={{ fontSize: 10, color: "var(--ink-3)", marginTop: 5, letterSpacing: 1 }}>
-                {engineInfo?.bits
-                  ? `${engineInfo.bits}-BIT`
-                  : engineInfo
-                    ? engineInfo.channels === 1
-                      ? "MONO"
-                      : "STEREO"
-                    : " "}
-              </div>
-            </div>
+        <div className="np-info">
+          <div className="np-kicker">
+            <span className={`eqglyph${isPlaying ? "" : " paused"}`} aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+            {isPlaying ? "Now Playing" : cur ? "Paused" : "Nothing Playing"}
+            {cur && index != null && queueLen > 1 && (
+              <span className="np-pos">
+                {index + 1} of {queueLen}
+              </span>
+            )}
           </div>
+          <h1 className="np-title">
+            <Marquee text={cur?.title ?? "EKO"} />
+          </h1>
+          <div className="np-sub">{sub}</div>
+          <div className="np-meta">
+            {kind && <span className="chip">{kind}</span>}
+            {kind && LOSSY.has(kind) && cur?.bitrate ? (
+              <span className="chip">{cur.bitrate} kbps</span>
+            ) : null}
+            {cur && cur.duration > 0 && <span className="chip">{formatTime(cur.duration)}</span>}
+          </div>
+          <SignalPath />
         </div>
-      </div>
+      </section>
 
-      <SignalPath />
-
-      {/* Spectrum slot — each theme's variant owns its well/screen */}
+      {/* Spectrum slot — the free theme's variant is the calibrated SpectrumAnalyzer */}
       <Slot slot="spectrum" />
 
       {/* EQ — graphic/parametric mode bar (Pro) sits above the graphic faders. ParametricEqPanel
@@ -116,10 +105,23 @@ export function DeckShell() {
           in Pro every theme gets the same graphic↔parametric EQ as Studio (feature parity). */}
       <ParametricEqPanel />
       {eqMode === "graphic" && (
-        <div className="deck-eq">
+        <div className={`deck-eq${eqEnabled ? "" : " off"}`}>
+          <div className="eq-scale" aria-hidden="true">
+            <span>+12</span>
+            <span>0</span>
+            <span>−12</span>
+          </div>
           {/* EQ slot — Porcelain faders / Studio knobs */}
           <Slot slot="eq" />
           <div className="eq-side" style={{ position: "relative" }}>
+            <button
+              className={`eq-power${eqEnabled ? " on" : ""}`}
+              onClick={() => usePlayerStore.getState().setEqEnabled(!eqEnabled)}
+              aria-pressed={eqEnabled}
+              title={eqEnabled ? "EQ on — click to bypass" : "EQ bypassed — click to enable"}
+            >
+              EQ {eqEnabled ? "ON" : "OFF"}
+            </button>
             <div
               className="pillbtn"
               onClick={() => setPresetsOpen(!presetsOpen)}

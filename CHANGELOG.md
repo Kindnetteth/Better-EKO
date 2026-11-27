@@ -22,6 +22,11 @@ Everything below reflects what has been built and verified to compile and run.
 - **Local library** — multiple folders, individually added files, *Remove from Library* (hides
   the track, never deletes it), *Show in Finder*, and playlists for local files.
 - Automatic, quiet reconnection to the saved server with backoff.
+- **Spectrum analyzer** — a calibrated real-time analyzer replaces the LED display: 4096-point
+  FFT of what is audible, 96 log bands from 20 Hz to 20 kHz on a true log axis with dBFS and Hz
+  gridlines. Settings ▸ Audio: mono or split-band colours (lows red, mids green, highs blue),
+  slope (0 / 3 / 4.5 dB/oct) and peak hold.
+- History: *Add to Library* in the right-click menu for local tracks.
 
 ### Changed
 - The volume knob is replaced by a compact slider with a mute button; mute is remembered.
@@ -29,8 +34,18 @@ Everything below reflects what has been built and verified to compile and run.
   First launch starts on Local; an unreachable server shows an inline notice with Retry.
 - Sidebar: *Library* (Albums, Artists, Tracks, Folders) and *Your Music* (Playlists, History,
   Now Playing); configuration controls removed.
+- Opening files from Finder switches to Now Playing.
+- Now Playing redesigned: larger artwork with a placeholder, readable title and artist/album
+  (folder name for untagged files), queue position, and a slimmer signal-path line. The EQ gets
+  a dB scale, a 0 dB detent, per-band gain readouts, 0.5 dB snapping, double-click to reset,
+  keyboard control and an on/off switch.
+- An item that won't open during auto-advance (moved/deleted file) is skipped and named
+  instead of stopping playback (up to 3 in a row).
 
 ### Fixed
+- The spectrum's lowest bands all read the same FFT bin (1024-point FFT, 43 Hz bins), bands were
+  not tied to real frequencies, levels were uncalibrated, and the window sat ahead of the
+  playhead. All four are fixed.
 - The fallback resampler (used only when the device can't run at the file's rate) restarted its
   phase and truncated output on every decoded packet, dropping samples and clicking. It now
   streams continuously across packets.

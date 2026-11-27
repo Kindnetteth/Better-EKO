@@ -22,8 +22,14 @@ const isAudioPath = (p: string) =>
 function openFiles(paths: string[]) {
   const audio = paths.filter(isAudioPath);
   if (audio.length === 0) return;
-  useUiStore.getState().setPlayerView("library");
-  void usePlayerStore.getState().openFiles(audio, useSettingsStore.getState().openBehavior);
+  const mode = useSettingsStore.getState().openBehavior;
+  // Starting playback → show what's playing. Queueing behind something leaves the view alone.
+  const willPlay = mode === "play" || usePlayerStore.getState().tracks.length === 0;
+  if (willPlay) {
+    useSettingsStore.getState().closeSettings();
+    useUiStore.getState().setPlayerView("deck");
+  }
+  void usePlayerStore.getState().openFiles(audio, mode);
 }
 import "./App.css";
 

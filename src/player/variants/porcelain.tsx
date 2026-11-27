@@ -7,7 +7,7 @@ import type React from "react";
  * VariantDefinitions are assembled in src/skin/registerVariants.ts (keeps Fast-Refresh clean).
  */
 import { formatTime } from "../../lib/format";
-import { Spectrum } from "../Spectrum";
+import { SpectrumAnalyzer } from "../SpectrumAnalyzer";
 import { useEq } from "../../hooks/useEq";
 import { useVolume } from "../../hooks/useVolume";
 import { useScrub } from "../../hooks/useScrub";
@@ -217,12 +217,8 @@ export function PorcelainTransport() {
 
 export function PorcelainSpectrum() {
   return (
-    <div className="deck-spec">
-      <div className="well">
-        <div className="screen">
-          <Spectrum bands={36} segs={30} />
-        </div>
-      </div>
+    <div className="deck-spec analyzer">
+      <SpectrumAnalyzer />
     </div>
   );
 }
@@ -238,12 +234,24 @@ export function PorcelainEq() {
             <div
               className="rail"
               {...eq.railHandlers(i)}
+              onDoubleClick={() => eq.setBand(i, 0)}
+              onKeyDown={(e) => {
+                const step = e.shiftKey ? 3 : 0.5;
+                if (e.key === "ArrowUp") eq.setBand(i, eq.gains[i] + step);
+                else if (e.key === "ArrowDown") eq.setBand(i, eq.gains[i] - step);
+                else if (e.key === "0" || e.key === "Backspace") eq.setBand(i, 0);
+                else return;
+                e.preventDefault();
+                e.stopPropagation();
+              }}
               role="slider"
               tabIndex={0}
-              aria-label={`EQ ${b}`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(t * 100)}
+              title="Drag to adjust · double-click to reset"
+              aria-label={`EQ ${b} Hz`}
+              aria-valuemin={eq.gainMin}
+              aria-valuemax={eq.gainMax}
+              aria-valuenow={Math.round(eq.gains[i] * 10) / 10}
+              aria-valuetext={`${eq.gains[i] > 0 ? "+" : ""}${eq.gains[i].toFixed(1)} dB`}
             >
               <div
                 className="cap"
@@ -253,6 +261,10 @@ export function PorcelainEq() {
             </div>
             <div className="fl" aria-hidden="true">
               {b}
+            </div>
+            <div className={`fv${Math.abs(eq.gains[i]) < 0.05 ? " zero" : ""}`} aria-hidden="true">
+              {eq.gains[i] > 0 ? "+" : ""}
+              {eq.gains[i].toFixed(1)}
             </div>
           </div>
         );

@@ -13,7 +13,15 @@ export type SettingsTab = "general" | "audio" | "library" | "playback" | "server
 /** What opening files from Finder ("Open With", double-click) does. */
 export type OpenBehavior = "play" | "queue";
 
+/** Analyzer colouring: one neutral colour, or lows/mids/highs split red/green/blue. */
+export type SpectrumColors = "mono" | "split";
+/** Display tilt in dB/octave around 1 kHz (0 = flat/raw, 3 = pink-flat, 4.5 = pro default). */
+export type SpectrumSlope = 0 | 3 | 4.5;
+
 interface Persisted {
+  spectrumColors: SpectrumColors;
+  spectrumSlope: SpectrumSlope;
+  spectrumPeaks: boolean;
   openBehavior: OpenBehavior;
   resumeSession: boolean;
   autoReconnect: boolean;
@@ -23,6 +31,9 @@ interface Persisted {
 const KEY = "eko.settings.v1";
 
 const DEFAULTS: Persisted = {
+  spectrumColors: "mono",
+  spectrumSlope: 3,
+  spectrumPeaks: true,
   openBehavior: "play",
   resumeSession: true,
   autoReconnect: true,
@@ -34,6 +45,9 @@ function load(): Persisted {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Persisted> | null;
     if (!raw || typeof raw !== "object") return { ...DEFAULTS };
     return {
+      spectrumColors: raw.spectrumColors === "split" ? "split" : "mono",
+      spectrumSlope: raw.spectrumSlope === 0 || raw.spectrumSlope === 4.5 ? raw.spectrumSlope : 3,
+      spectrumPeaks: raw.spectrumPeaks !== false,
       openBehavior: raw.openBehavior === "queue" ? "queue" : "play",
       resumeSession: raw.resumeSession !== false,
       autoReconnect: raw.autoReconnect !== false,
@@ -64,6 +78,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ [key]: value } as Pick<Persisted, typeof key>);
     const s = get();
     const data: Persisted = {
+      spectrumColors: s.spectrumColors,
+      spectrumSlope: s.spectrumSlope,
+      spectrumPeaks: s.spectrumPeaks,
       openBehavior: s.openBehavior,
       resumeSession: s.resumeSession,
       autoReconnect: s.autoReconnect,

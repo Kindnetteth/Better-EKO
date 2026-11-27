@@ -175,6 +175,12 @@ pub fn engine_bands(engine: tauri::State<Engine>) -> Vec<f32> {
     engine.bands()
 }
 
+/// The calibrated analyzer feed: dBFS per band (see `Engine::spectrum_db`).
+#[tauri::command]
+pub fn engine_spectrum(engine: tauri::State<Engine>) -> Vec<f32> {
+    engine.spectrum_db()
+}
+
 /// Return an [`EngineStatus`] snapshot for the currently-active session.
 #[tauri::command]
 pub fn engine_status(engine: tauri::State<Engine>) -> Option<EngineStatus> {

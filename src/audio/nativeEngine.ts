@@ -199,6 +199,10 @@ export const player = {
 
 let bandData: number[] = [];
 let bandTimer: ReturnType<typeof setInterval> | null = null;
+// The calibrated dBFS analyzer feed is only fetched while an analyzer is on screen.
+let specData: number[] = [];
+let specTimer: ReturnType<typeof setInterval> | null = null;
+let specUsers = 0;
 
 /** Native bit-perfect playback (local files) — symphonia → cpal in Rust. */
 export const nativeEngine = {
@@ -245,6 +249,23 @@ export const nativeEngine = {
    */
   replaygain: (tags: ReplayGainTags, mode: RgMode) =>
     invoke<ReplayGainDecision>("signal_replaygain", { tags, mode }),
+  /** Latest analyzer frame: dBFS per log band (20 Hz–20 kHz), empty with no session. */
+  getSpectrum: () => specData,
+  /** Reference-counted: start polling the analyzer feed while at least one view shows it. */
+  useSpectrumFeed: () => {
+    if (specUsers++ === 0) {
+      specTimer = setInterval(async () => {
+        specData = await invoke<number[]>("engine_spectrum").catch(() => specData);
+      }, 33);
+    }
+    return () => {
+      if (--specUsers === 0 && specTimer) {
+        clearInterval(specTimer);
+        specTimer = null;
+        specData = [];
+      }
+    };
+  },
   // Live spectrum bands (0..1) computed in Rust; polled while native playback is active.
   getBands: () => bandData,
   startBands: () => {
