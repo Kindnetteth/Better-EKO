@@ -627,11 +627,14 @@ function AboutTab() {
           whenever the device supports it.
         </p>
         <p className="set-note">Plays FLAC, ALAC, AAC/M4A, MP3, WAV, AIFF, Ogg Vorbis and CAF.</p>
+        <p className="set-note">
+          © 2026 Kindnetteth. Based on EKO by Reactive Pixels, used under the MIT License.
+        </p>
         <button
           className="set-link"
           onClick={() => void openUrl("https://github.com/reactivepixels/eko").catch(() => {})}
         >
-          github.com/reactivepixels/eko
+          Original project on GitHub
         </button>
       </div>
       {UPDATER_ENABLED && (

@@ -5,7 +5,7 @@ resolver = "2"
 [workspace.package]
 version = "0.4.38"
 edition = "2021"
-authors = ["Reactive Pixels"]
+authors = ["Kindnetteth", "Reactive Pixels"]
 
 # Shared dependencies used by more than one workspace member — pinned once here so
 # every crate stays on the same version. Member crates opt in with `dep.workspace = true`.

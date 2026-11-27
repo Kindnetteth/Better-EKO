@@ -192,15 +192,7 @@ fn build_visualizer_menu(
 /// Pro menu + presets without a relaunch.
 #[cfg(feature = "pro")]
 fn apply_pro_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
-    let about = AboutMetadata {
-        name: Some("EKO".into()),
-        version: Some(app.package_info().version.to_string()),
-        copyright: Some("© 2026 Reactive Pixels".into()),
-        comments: Some("The beautiful native Mac client for Navidrome & self-hosted music.".into()),
-        website: Some("https://github.com/reactivepixels/eko".into()),
-        website_label: Some("GitHub".into()),
-        ..Default::default()
-    };
+    let about = about_metadata(app);
     use eko_core::pro::license::{compute_status, Tier};
     let config_dir = crate::commands::license::config_dir(app);
     let licensed = compute_status(config_dir.as_deref()).tier == Tier::Pro;
@@ -518,6 +510,28 @@ fn secret_delete(app: tauri::AppHandle, key: String) -> Result<(), String> {
 // Folder; Window carries Minimize / Zoom / Close. Every custom item just emits a
 // `menu-action` event the frontend handles (see src/hooks/useAppMenu.ts).
 
+/// The standard About panel. This build is maintained by Kindnetteth; the credit line to
+/// Reactive Pixels is kept because the MIT License requires retaining the original
+/// copyright notice (see LICENSE / NOTICE).
+fn about_metadata(app: &tauri::AppHandle) -> AboutMetadata<'static> {
+    AboutMetadata {
+        name: Some("EKO".into()),
+        version: Some(app.package_info().version.to_string()),
+        authors: Some(vec!["Kindnetteth".into()]),
+        copyright: Some("© 2026 Kindnetteth".into()),
+        // macOS shows `credits` under the icon (`comments` / `website` are not shown there).
+        credits: Some(
+            "A native Mac music player for local files and self-hosted music servers.\n\n\
+             Based on EKO by Reactive Pixels, used under the MIT License."
+                .into(),
+        ),
+        comments: Some(
+            "A native Mac music player for local files and self-hosted music servers.".into(),
+        ),
+        ..Default::default()
+    }
+}
+
 fn settings_item(app: &tauri::AppHandle) -> tauri::Result<MenuItem<tauri::Wry>> {
     MenuItem::with_id(app, "settings:open", "Settings…", true, Some("CmdOrCtrl+,"))
 }
@@ -681,17 +695,7 @@ pub fn run() {
             // ── Free build: app menu + Controls (Sleep Timer) + Visualizer (Galaxy) ───
             #[cfg(not(feature = "pro"))]
             {
-                let about = AboutMetadata {
-                    name: Some("EKO".into()),
-                    version: Some(app.package_info().version.to_string()),
-                    copyright: Some("© 2026 Reactive Pixels".into()),
-                    comments: Some(
-                        "The beautiful native Mac client for Navidrome & self-hosted music.".into(),
-                    ),
-                    website: Some("https://github.com/reactivepixels/eko".into()),
-                    website_label: Some("GitHub".into()),
-                    ..Default::default()
-                };
+                let about = about_metadata(h);
                 let app_menu = SubmenuBuilder::new(h, "EKO")
                     .item(&PredefinedMenuItem::about(
                         h,
