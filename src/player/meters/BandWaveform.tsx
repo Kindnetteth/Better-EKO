@@ -59,10 +59,11 @@ export function BandWaveform() {
       const hi = cols[idx + 4];
       const peak = Math.max(lo, md, hi, 1e-9);
       // Balance → colour (rekordbox-style), brightness from the loudest band.
-      const r = Math.round(255 * Math.sqrt(lo / peak));
-      const g = Math.round(255 * Math.sqrt(md / peak));
-      const b = Math.round(255 * Math.sqrt(hi / peak));
-      ctx.fillStyle = `rgba(${r},${g},${b},0.55)`;
+      // Pastel mix (25 % white) keeps quiet bands visible without muddying the hue.
+      const r = Math.round(64 + 191 * Math.sqrt(lo / peak));
+      const g = Math.round(64 + 191 * Math.sqrt(md / peak));
+      const b = Math.round(64 + 191 * Math.sqrt(hi / peak));
+      ctx.fillStyle = `rgba(${r},${g},${b},0.62)`;
       const y0 = mid - Math.min(1, Math.max(-1, mx)) * half;
       const y1 = mid - Math.min(1, Math.max(-1, mn)) * half;
       ctx.fillRect(x, y0, 1, Math.max(1, y1 - y0));
@@ -73,15 +74,30 @@ export function BandWaveform() {
       }
     }
     if (showLines) {
-      ctx.lineWidth = 1.6;
+      // Light smoothing (±4 columns ≈ 40 ms) so the lines read as levels, not noise.
+      ctx.lineWidth = 2.2;
+      ctx.lineJoin = "round";
+      ctx.shadowColor = "rgba(0,0,0,0.45)";
+      ctx.shadowBlur = 3;
       lines.forEach((pts, k) => {
         if (pts.length < 2) return;
+        const R = 4;
         ctx.strokeStyle = `rgb(${BAND_RGB[k]})`;
         ctx.beginPath();
-        ctx.moveTo(pts[0][0], pts[0][1]);
-        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        for (let i = 0; i < pts.length; i++) {
+          let sum = 0;
+          let n = 0;
+          for (let j = Math.max(0, i - R); j <= Math.min(pts.length - 1, i + R); j++) {
+            sum += pts[j][1];
+            n++;
+          }
+          const y = sum / n;
+          if (i === 0) ctx.moveTo(pts[i][0], y);
+          else ctx.lineTo(pts[i][0], y);
+        }
         ctx.stroke();
       });
+      ctx.shadowBlur = 0;
     }
   });
 

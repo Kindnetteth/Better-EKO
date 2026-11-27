@@ -256,6 +256,7 @@ function AnalyzerSection() {
           options={[
             ["mono", "Mono"],
             ["split", "Split bands"],
+            ["gradient", "Gradient"],
           ]}
           onChange={(v) => set("spectrumColors", v)}
         />

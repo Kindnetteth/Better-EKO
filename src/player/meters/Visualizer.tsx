@@ -24,6 +24,7 @@ export function Visualizer() {
   const colors = useSettingsStore((s) => s.spectrumColors);
   const style = useSettingsStore((s) => s.spectrumStyle);
   const lines = useSettingsStore((s) => s.waveformLines);
+  const stereo = useSettingsStore((s) => s.stereoStyle);
 
   return (
     <div className="deck-spec analyzer vis">
@@ -51,13 +52,35 @@ export function Visualizer() {
               >
                 {style === "line" ? "Line" : "Bars"}
               </button>
-              <button
-                className={colors === "split" ? "on" : ""}
-                onClick={() => set("spectrumColors", colors === "split" ? "mono" : "split")}
-                title="Colour lows / mids / highs red / green / blue"
-              >
-                RGB
-              </button>
+              {(["mono", "split", "gradient"] as const).map((c) => (
+                <button
+                  key={c}
+                  className={colors === c ? "on" : ""}
+                  onClick={() => set("spectrumColors", c)}
+                  title={
+                    c === "split"
+                      ? "Lows / mids / highs in red / green / blue"
+                      : c === "gradient"
+                        ? "Colour by frequency"
+                        : "Single colour"
+                  }
+                >
+                  {c === "mono" ? "Mono" : c === "split" ? "RGB" : "Gradient"}
+                </button>
+              ))}
+            </>
+          )}
+          {mode === "stereo" && (
+            <>
+              {(["polar", "lissajous"] as const).map((st) => (
+                <button
+                  key={st}
+                  className={stereo === st ? "on" : ""}
+                  onClick={() => set("stereoStyle", st)}
+                >
+                  {st === "polar" ? "Polar" : "Lissajous"}
+                </button>
+              ))}
             </>
           )}
           {mode === "waveform" && (

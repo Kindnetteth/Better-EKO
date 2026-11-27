@@ -775,7 +775,7 @@ button.set-link:disabled {
   flex-direction: column;
   gap: 6px;
   padding: 8px 12px 6px 4px;
-  min-height: 210px;
+  min-height: 240px;
 }
 .vis-bar {
   display: flex;
@@ -816,50 +816,36 @@ button.set-link:disabled {
   min-height: 0;
   position: relative;
 }
-.vis-body > canvas,
-.loud > canvas {
+.vis-body > canvas {
   display: block;
   width: 100%;
   height: 100%;
 }
-.loud {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
-  gap: 16px;
-  height: 100%;
+.peq-graph-wrap {
+  position: relative;
 }
-.loud-nums {
+.peq-range {
+  position: absolute;
+  top: 8px;
+  right: 40px;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  justify-content: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.25);
 }
-.loud-big span {
-  font: 700 26px/1.1 var(--mono);
-  color: var(--ink);
+.peq-range button {
+  font: 600 9.5px var(--mono);
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  padding: 3px 7px;
+  border-radius: 999px;
+  cursor: pointer;
 }
-.loud-big small,
-.loud-grid small {
-  display: block;
-  font-size: 10px;
-  color: var(--ink-3);
-  letter-spacing: 0.5px;
-}
-.loud-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px 12px;
-}
-.loud-grid b {
-  font: 600 13.5px var(--mono);
-  color: var(--ink);
-}
-.loud-grid .hot b {
-  color: var(--r);
-}
-.loud-note {
-  font-size: 10px;
-  color: var(--ink-3);
+.peq-range button.on {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
 }
 
 /* ── EQ header + Advanced EQ ─────────────────────────────────────────── */
@@ -888,7 +874,7 @@ button.set-link:disabled {
 .peq-graph {
   display: block;
   width: 100%;
-  height: 230px;
+  height: 260px;
   border-radius: 14px;
   background: var(--bg);
   box-shadow: var(--in);

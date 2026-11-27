@@ -1,142 +1,21 @@
-import { useEffect, useRef, useState } from "react";
-import { nativeEngine, type MeterFrame } from "../../audio/nativeEngine";
+import { useEffect, useRef } from "react";
+import { nativeEngine } from "../../audio/nativeEngine";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { fmtDb, useCanvasLoop } from "./canvas";
 
 /**
  * Loudness per ITU-R BS.1770-4 / EBU R128, measured by the engine on what the output plays
- * (after EQ and ReplayGain, before the volume slider): momentary (400 ms), short-term (3 s),
- * integrated and loudness range since the track started, plus max true peak (4×
- * oversampled). Left: M/S bars with the target marker. Right: short-term history (60 s).
+ * (after EQ and ReplayGain, before the volume slider).
+ *
+ * Layout scales with the box: M / S / I bars on a LUFS scale (left), short-term + momentary
+ * history over 60 s with the target line (middle), and the readout (right): integrated,
+ * short-term, momentary, loudness range and max true peak. Everything is drawn inside the
+ * canvas, so nothing can spill out of the panel.
  */
 
 const TOP = 0;
 const BOTTOM = -48;
 const HISTORY_S = 60;
-
-export function LoudnessMeter() {
-  useEffect(() => nativeEngine.useMeterFeed(), []);
-  const target = useSettingsStore((s) => s.loudnessTarget);
-  const [f, setF] = useState<MeterFrame | null>(null);
-  const hist = useRef<{ t: number; v: number | null }[]>([]);
-  const lastSeq = useRef(-1);
-
-  // Numbers refresh at ~8 Hz — readable, and cheap.
-  useEffect(() => {
-    const t = setInterval(() => setF(nativeEngine.meters().frame), 125);
-    return () => clearInterval(t);
-  }, []);
-
-  const ref = useCanvasLoop(({ ctx, w, h, ink }) => {
-    const fr = nativeEngine.meters().frame;
-    const now = performance.now() / 1000;
-    if (fr && fr.seq !== lastSeq.current) {
-      lastSeq.current = fr.seq;
-      hist.current.push({ t: now, v: fr.shortTerm });
-    }
-    while (hist.current.length && now - hist.current[0].t > HISTORY_S) hist.current.shift();
-
-    const yOf = (l: number) =>
-      6 + ((TOP - Math.min(TOP, Math.max(BOTTOM, l))) / (TOP - BOTTOM)) * (h - 12);
-    ctx.clearRect(0, 0, w, h);
-
-    // Bars: M and S
-    const barW = 16;
-    const bars: [string, number | null | undefined][] = [
-      ["M", fr?.momentary],
-      ["S", fr?.shortTerm],
-    ];
-    ctx.font = "9px ui-monospace, SF Mono, Menlo, monospace";
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "right";
-    for (let d = TOP; d >= BOTTOM; d -= 6) {
-      const y = yOf(d);
-      ctx.fillStyle = `rgba(${ink},0.38)`;
-      ctx.fillText(`${d}`, 22, y);
-      ctx.fillStyle = `rgba(${ink},0.06)`;
-      ctx.fillRect(28, Math.round(y), w - 28, 1);
-    }
-    bars.forEach(([, v], i) => {
-      const x = 30 + i * (barW + 6);
-      ctx.fillStyle = `rgba(${ink},0.08)`;
-      ctx.fillRect(x, 6, barW, h - 12);
-      if (v != null) {
-        const y = yOf(v);
-        const over = v > target;
-        ctx.fillStyle = over ? "rgba(255,120,80,0.9)" : `rgba(${accent(ctx.canvas)},0.9)`;
-        ctx.fillRect(x, y, barW, h - 6 - y);
-      }
-    });
-    // Target line
-    const ty = Math.round(yOf(target)) + 0.5;
-    ctx.setLineDash([4, 3]);
-    ctx.strokeStyle = `rgba(${ink},0.55)`;
-    ctx.beginPath();
-    ctx.moveTo(28, ty);
-    ctx.lineTo(w, ty);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Short-term history
-    const gx = 30 + 2 * (barW + 6) + 8;
-    const gw = w - gx - 4;
-    ctx.strokeStyle = `rgba(${accent(ctx.canvas)},0.95)`;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    let pen = false;
-    for (const p of hist.current) {
-      const x = gx + gw - ((now - p.t) / HISTORY_S) * gw;
-      if (p.v == null || p.v < BOTTOM) {
-        pen = false;
-        continue;
-      }
-      const y = yOf(p.v);
-      if (pen) ctx.lineTo(x, y);
-      else ctx.moveTo(x, y);
-      pen = true;
-    }
-    ctx.stroke();
-    ctx.fillStyle = `rgba(${ink},0.4)`;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    ctx.fillText("short-term · 60 s", gx + 2, 8);
-  });
-
-  const tp = f?.truePeakMax ?? [];
-  const tpMax = tp.length ? Math.max(...tp) : null;
-  return (
-    <div className="loud">
-      <canvas ref={ref} role="img" aria-label="Loudness history" />
-      <div className="loud-nums">
-        <div className="loud-big">
-          <span>{fmtDb(f?.integrated)}</span>
-          <small>LUFS integrated</small>
-        </div>
-        <div className="loud-grid">
-          <div>
-            <b>{fmtDb(f?.shortTerm)}</b>
-            <small>Short-term</small>
-          </div>
-          <div>
-            <b>{fmtDb(f?.momentary)}</b>
-            <small>Momentary</small>
-          </div>
-          <div>
-            <b>{f?.lra != null ? f.lra.toFixed(1) : "—"}</b>
-            <small>LRA (LU)</small>
-          </div>
-          <div className={tpMax != null && tpMax > -1 ? "hot" : ""}>
-            <b>{fmtDb(tpMax)}</b>
-            <small>True peak (dBTP)</small>
-          </div>
-        </div>
-        <div className="loud-note">
-          Target {target} LUFS · since track start · after EQ, before volume
-        </div>
-      </div>
-    </div>
-  );
-}
 
 let accentCache = { at: 0, v: "120,110,255" };
 function accent(el: HTMLCanvasElement): string {
@@ -148,4 +27,195 @@ function accent(el: HTMLCanvasElement): string {
     };
   }
   return accentCache.v;
+}
+
+export function LoudnessMeter() {
+  useEffect(() => nativeEngine.useMeterFeed(), []);
+  const hist = useRef<{ t: number; s: number | null; m: number | null }[]>([]);
+  const lastSeq = useRef(-1);
+  const shown = useRef({ at: 0, frame: nativeEngine.meters().frame });
+
+  const ref = useCanvasLoop(({ ctx, w, h, ink }) => {
+    const fr = nativeEngine.meters().frame;
+    const target = useSettingsStore.getState().loudnessTarget;
+    const now = performance.now() / 1000;
+    if (fr && fr.seq !== lastSeq.current) {
+      lastSeq.current = fr.seq;
+      hist.current.push({ t: now, s: fr.shortTerm, m: fr.momentary });
+    }
+    while (hist.current.length && now - hist.current[0].t > HISTORY_S) hist.current.shift();
+    // Numbers update ~8×/s so they stay readable; bars and graph run every frame.
+    if (now - shown.current.at > 0.125) shown.current = { at: now, frame: fr };
+    const num = shown.current.frame;
+    const acc = accent(ctx.canvas);
+
+    ctx.clearRect(0, 0, w, h);
+    const s = Math.max(0.75, Math.min(1.4, h / 190)); // text scale
+    const mono = (px: number, weight = 500) =>
+      `${weight} ${Math.round(px * s)}px ui-monospace, SF Mono, Menlo, monospace`;
+    const padT = 8;
+    const padB = Math.round(16 * s);
+    const plotH = Math.max(10, h - padT - padB);
+    const yOf = (l: number) =>
+      padT + ((TOP - Math.min(TOP, Math.max(BOTTOM, l))) / (TOP - BOTTOM)) * plotH;
+
+    // ── Readout column width / bars column width ───────────────────────────
+    const readW = Math.min(Math.max(150, w * 0.26), 260);
+    const scaleW = Math.round(24 * s);
+    const barW = Math.max(10, Math.min(22, w * 0.018));
+    const barGap = Math.round(barW * 0.45);
+    const barsX = scaleW + 4;
+    const barsW = 3 * barW + 2 * barGap;
+    const graphX = barsX + barsW + 14;
+    const graphW = Math.max(20, w - readW - graphX - 14);
+
+    // Scale + grid across bars and graph
+    ctx.font = mono(9);
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let d = TOP; d >= BOTTOM; d -= 6) {
+      const y = Math.round(yOf(d)) + 0.5;
+      ctx.fillStyle = `rgba(${ink},0.4)`;
+      ctx.fillText(`${d}`, scaleW, y);
+      ctx.fillStyle = `rgba(${ink},0.06)`;
+      ctx.fillRect(graphX, y, graphW, 1);
+    }
+
+    // Bars: M, S, I
+    const bars: [string, number | null | undefined][] = [
+      ["M", fr?.momentary],
+      ["S", fr?.shortTerm],
+      ["I", fr?.integrated],
+    ];
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    bars.forEach(([lab, v], i) => {
+      const x = barsX + i * (barW + barGap);
+      ctx.fillStyle = `rgba(${ink},0.07)`;
+      ctx.beginPath();
+      ctx.roundRect(x, padT, barW, plotH, 3);
+      ctx.fill();
+      if (v != null && v > BOTTOM) {
+        const y = yOf(v);
+        const over = v > target + 1;
+        const g = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+        g.addColorStop(0, over ? "rgba(255,110,80,1)" : `rgba(${acc},1)`);
+        g.addColorStop(1, over ? "rgba(255,110,80,0.5)" : `rgba(${acc},0.45)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.roundRect(x, y, barW, padT + plotH - y, 3);
+        ctx.fill();
+      }
+      ctx.fillStyle = `rgba(${ink},0.5)`;
+      ctx.font = mono(9, 700);
+      ctx.fillText(lab, x + barW / 2, padT + plotH + 3);
+    });
+
+    // Target line across bars + graph
+    const ty = Math.round(yOf(target)) + 0.5;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = `rgba(${ink},0.55)`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(barsX - 2, ty);
+    ctx.lineTo(graphX + graphW, ty);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = mono(9);
+    ctx.textAlign = "right";
+    ctx.textBaseline = "bottom";
+    ctx.fillStyle = `rgba(${ink},0.55)`;
+    ctx.fillText(`target ${target}`, graphX + graphW, ty - 2);
+
+    // History: momentary (faint) + short-term (accent, filled)
+    const xAt = (t: number) => graphX + graphW - ((now - t) / HISTORY_S) * graphW;
+    const series = (key: "s" | "m", stroke: string, fill: boolean) => {
+      ctx.beginPath();
+      let started = false;
+      let firstX = 0;
+      let lastX = 0;
+      for (const p of hist.current) {
+        const v = p[key];
+        if (v == null || v < BOTTOM) continue;
+        const x = xAt(p.t);
+        const y = yOf(v);
+        if (!started) {
+          ctx.moveTo(x, y);
+          firstX = x;
+          started = true;
+        } else ctx.lineTo(x, y);
+        lastX = x;
+      }
+      if (!started) return;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = key === "s" ? 1.8 : 1;
+      ctx.stroke();
+      if (fill) {
+        ctx.lineTo(lastX, padT + plotH);
+        ctx.lineTo(firstX, padT + plotH);
+        ctx.closePath();
+        const g = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+        g.addColorStop(0, `rgba(${acc},0.28)`);
+        g.addColorStop(1, `rgba(${acc},0)`);
+        ctx.fillStyle = g;
+        ctx.fill();
+      }
+    };
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(graphX, padT, graphW, plotH);
+    ctx.clip();
+    series("m", `rgba(${ink},0.35)`, false);
+    series("s", `rgba(${acc},1)`, true);
+    ctx.restore();
+    ctx.font = mono(9);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = `rgba(${ink},0.4)`;
+    ctx.fillText("60 s", graphX, padT + plotH + 3);
+
+    // Readout
+    const rx = w - readW;
+    const tp = num?.truePeakMax ?? [];
+    const tpMax = tp.length ? Math.max(...tp) : null;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    const big = Math.max(18, Math.min(44, h * 0.24));
+    let y = padT + big * 0.95;
+    ctx.font = `700 ${Math.round(big)}px ui-monospace, SF Mono, Menlo, monospace`;
+    ctx.fillStyle = `rgba(${ink},0.95)`;
+    ctx.fillText(fmtDb(num?.integrated), rx, y);
+    const iw = ctx.measureText(fmtDb(num?.integrated)).width;
+    ctx.font = mono(10, 600);
+    ctx.fillStyle = `rgba(${ink},0.5)`;
+    ctx.fillText("LUFS I", rx + iw + 6, y);
+    y += Math.round(18 * s);
+    const rows: [string, string, boolean][] = [
+      ["Short-term", fmtDb(num?.shortTerm), false],
+      ["Momentary", fmtDb(num?.momentary), false],
+      ["Range", num?.lra != null ? `${num.lra.toFixed(1)} LU` : "—", false],
+      ["True peak", `${fmtDb(tpMax)} dBTP`, tpMax != null && tpMax > -1],
+    ];
+    const rowH = Math.max(13, Math.min(22, (h - y - 4) / rows.length));
+    for (const [k, v, hot] of rows) {
+      y += rowH;
+      if (y > h - 2) break;
+      ctx.font = mono(10);
+      ctx.fillStyle = `rgba(${ink},0.5)`;
+      ctx.fillText(k, rx, y);
+      ctx.font = mono(12, 600);
+      ctx.fillStyle = hot ? "rgba(255,110,80,1)" : `rgba(${ink},0.92)`;
+      ctx.textAlign = "right";
+      ctx.fillText(v, w - 4, y);
+      ctx.textAlign = "left";
+    }
+  });
+
+  return (
+    <canvas
+      ref={ref}
+      role="img"
+      aria-label="Loudness meter: momentary, short-term and integrated LUFS, loudness range and true peak"
+    />
+  );
 }

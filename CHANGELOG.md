@@ -44,6 +44,16 @@ Everything below reflects what has been built and verified to compile and run.
 - Closing the window hides it while music keeps playing; the Dock icon brings it back
   (it used to destroy the window, leaving nothing to reopen).
 - Back-to-back replays of the same track fold into one History entry (×N).
+- Meters polished: every view scales to its panel; Loudness redrawn fully in-panel; smoother
+  192-band spectrum with a frequency-gradient option; bolder smoothed 3-band lines; stereometer
+  with band-coloured points (polar on a dB radius, or Lissajous) and L/R peak meters.
+- Advanced EQ: click-and-drag creates bands (edges create low/high cuts), nodes stay inside
+  the graph, scrolling a node changes Q without scrolling the page, ±6/12/18/30 dB range,
+  bandwidth marker.
+- Switching the output device continues from the current position instead of restarting the
+  track.
+- ReplayGain switches to the next track's gain at the exact gapless seam sample (it could lag
+  by a player tick before).
 - Now Playing redesigned: larger artwork with a placeholder, readable title and artist/album
   (folder name for untagged files), queue position, and a slimmer signal-path line. The EQ gets
   a dB scale, a 0 dB detent, per-band gain readouts, 0.5 dB snapping, double-click to reset,

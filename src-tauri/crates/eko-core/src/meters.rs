@@ -224,6 +224,9 @@ pub struct MeterFrame {
     pub correlation: Option<f32>,
     /// Recent L/R pairs for the goniometer, flattened `[l0, r0, l1, r1, …]`.
     pub scope: Vec<f32>,
+    /// The same recent frames split into bands (LR4 at 250 Hz / 4 kHz), flattened
+    /// `[low_l, low_r, mid_l, mid_r, high_l, high_r, …]` — for the band-coloured stereometer.
+    pub scope_bands: Vec<f32>,
     pub rate: u32,
     pub channels: u32,
 }
@@ -283,6 +286,10 @@ pub(crate) struct Meters {
     corr_a: f64,
     // waveform columns
     xo: (Lr4, Lr4, Lr4, Lr4), // low LP, mid HP, mid LP, high HP
+    /// Per-channel (L, R) crossovers for the band-split scope.
+    xo_lr: [(Lr4, Lr4, Lr4, Lr4); 2],
+    /// Ring of the newest band-split frames (6 floats each).
+    scope_ring: VecDeque<[f32; 6]>,
     col_len: f64,
     col_pos: f64,
     col: [f64; 5],
@@ -292,6 +299,8 @@ pub(crate) struct Meters {
 }
 
 const LOW_XO: f64 = 250.0;
+/// Band-split scope history (frames).
+const SCOPE_FRAMES: usize = 1024;
 const HIGH_XO: f64 = 4000.0;
 
 impl Meters {
@@ -322,6 +331,13 @@ impl Meters {
                 Lr4::lp(HIGH_XO, fs),
                 Lr4::hp(HIGH_XO, fs),
             ),
+            xo_lr: [(
+                Lr4::lp(LOW_XO, fs),
+                Lr4::hp(LOW_XO, fs),
+                Lr4::lp(HIGH_XO, fs),
+                Lr4::hp(HIGH_XO, fs),
+            ); 2],
+            scope_ring: VecDeque::with_capacity(SCOPE_FRAMES + 1),
             col_len: fs / COLUMNS_PER_SEC,
             col_pos: 0.0,
             col: [f64::MAX, f64::MIN, 0.0, 0.0, 0.0],
@@ -391,6 +407,18 @@ impl Meters {
             self.corr.1 = self.corr.1 * a + l * l;
             self.corr.2 = self.corr.2 * a + r * r;
 
+            let mut bands = [0f32; 6];
+            for (c, x) in [l, r].into_iter().enumerate() {
+                let xo = &mut self.xo_lr[c];
+                bands[c] = xo.0.run(x) as f32;
+                bands[2 + c] = xo.2.run(xo.1.run(x)) as f32;
+                bands[4 + c] = xo.3.run(x) as f32;
+            }
+            if self.scope_ring.len() >= SCOPE_FRAMES {
+                self.scope_ring.pop_front();
+            }
+            self.scope_ring.push_back(bands);
+
             let mid = 0.5 * (l + r);
             let lo = self.xo.0.run(mid);
             let md = self.xo.2.run(self.xo.1.run(mid));
@@ -449,6 +477,12 @@ impl Meters {
         for fr in buf[(frames - take) * ch..usable].chunks_exact(ch) {
             f.scope.push(fr[0]);
             f.scope.push(if ch > 1 { fr[1] } else { fr[0] });
+        }
+        f.scope_bands.clear();
+        // Thin to at most 512 points per band for the wire.
+        let stride = (self.scope_ring.len() / 512).max(1);
+        for b in self.scope_ring.iter().step_by(stride) {
+            f.scope_bands.extend_from_slice(b);
         }
         self.scratch = buf;
     }

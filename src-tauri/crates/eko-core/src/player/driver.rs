@@ -72,7 +72,12 @@ impl Continuer for PlayerNext {
             return Next::Nothing;
         };
         let engine = Engine::from_inner(inner);
-        let next = engine.player.core.lock().unwrap().next_after(after);
+        let (next, rg_db) = {
+            let mut core = engine.player.core.lock().unwrap();
+            let next = core.next_after(after);
+            let rg = next.as_ref().and_then(|i| core.rg_engine_db(i));
+            (next, rg)
+        };
         let Some(item) = next else {
             return Next::Nothing;
         };
@@ -80,6 +85,7 @@ impl Continuer for PlayerNext {
             Some(source) => Next::Open {
                 uid: item.uid,
                 source,
+                rg_db: rg_db.map(|d| d as f32),
             },
             None => Next::Unplayable { uid: item.uid },
         }

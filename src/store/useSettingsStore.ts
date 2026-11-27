@@ -14,15 +14,20 @@ export type SettingsTab = "general" | "audio" | "library" | "playback" | "server
 export type OpenBehavior = "play" | "queue";
 
 /** Analyzer colouring: one neutral colour, or lows/mids/highs split red/green/blue. */
-export type SpectrumColors = "mono" | "split";
+export type SpectrumColors = "mono" | "split" | "gradient";
 /** Display tilt in dB/octave around 1 kHz (0 = flat/raw, 3 = pink-flat, 4.5 = pro default). */
 export type SpectrumSlope = 0 | 3 | 4.5;
 export type VisualizerMode = "spectrum" | "spectrogram" | "waveform" | "loudness" | "stereo";
 export type SpectrumStyle = "bars" | "line";
 /** Common delivery targets, LUFS integrated. */
 export type LoudnessTarget = -9 | -14 | -16 | -23;
+/** Advanced EQ graph range (± dB). */
+export type EqRange = 6 | 12 | 18 | 30;
+export type StereoStyle = "polar" | "lissajous";
 
 interface Persisted {
+  eqRange: EqRange;
+  stereoStyle: StereoStyle;
   visualizer: VisualizerMode;
   spectrumStyle: SpectrumStyle;
   waveformLines: boolean;
@@ -41,8 +46,10 @@ const KEY = "eko.settings.v1";
 const VIS: VisualizerMode[] = ["spectrum", "spectrogram", "waveform", "loudness", "stereo"];
 
 const DEFAULTS: Persisted = {
+  eqRange: 18,
+  stereoStyle: "polar",
   visualizer: "spectrum",
-  spectrumStyle: "bars",
+  spectrumStyle: "line",
   waveformLines: true,
   loudnessTarget: -14,
   spectrumColors: "mono",
@@ -59,15 +66,20 @@ function load(): Persisted {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Persisted> | null;
     if (!raw || typeof raw !== "object") return { ...DEFAULTS };
     return {
+      eqRange: [6, 12, 18, 30].includes(raw.eqRange as number) ? (raw.eqRange as EqRange) : 18,
+      stereoStyle: raw.stereoStyle === "lissajous" ? "lissajous" : "polar",
       visualizer: VIS.includes(raw.visualizer as VisualizerMode)
         ? (raw.visualizer as VisualizerMode)
         : "spectrum",
-      spectrumStyle: raw.spectrumStyle === "line" ? "line" : "bars",
+      spectrumStyle: raw.spectrumStyle === "bars" ? "bars" : "line",
       waveformLines: raw.waveformLines !== false,
       loudnessTarget: [-9, -14, -16, -23].includes(raw.loudnessTarget as number)
         ? (raw.loudnessTarget as LoudnessTarget)
         : -14,
-      spectrumColors: raw.spectrumColors === "split" ? "split" : "mono",
+      spectrumColors:
+        raw.spectrumColors === "split" || raw.spectrumColors === "gradient"
+          ? raw.spectrumColors
+          : "mono",
       spectrumSlope: raw.spectrumSlope === 0 || raw.spectrumSlope === 4.5 ? raw.spectrumSlope : 3,
       spectrumPeaks: raw.spectrumPeaks !== false,
       openBehavior: raw.openBehavior === "queue" ? "queue" : "play",
@@ -100,6 +112,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ [key]: value } as Pick<Persisted, typeof key>);
     const s = get();
     const data: Persisted = {
+      eqRange: s.eqRange,
+      stereoStyle: s.stereoStyle,
       visualizer: s.visualizer,
       spectrumStyle: s.spectrumStyle,
       waveformLines: s.waveformLines,

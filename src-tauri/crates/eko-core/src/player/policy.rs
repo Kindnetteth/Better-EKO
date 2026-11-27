@@ -304,6 +304,11 @@ impl PlayerCore {
     }
 
     /// The decoder finished `after` and asks what to join onto it.
+    /// The ReplayGain (dB) the engine should apply to `item` under the current mode.
+    pub fn rg_engine_db(&self, item: &QueueItem) -> Option<f64> {
+        replaygain_decision(&item.rg, self.rg_mode).engine_db
+    }
+
     pub fn next_after(&mut self, after: &str) -> Option<QueueItem> {
         let next = self.successor(after);
         self.answer = Some(Answer {
@@ -605,7 +610,11 @@ impl PlayerCore {
             Command::Restart => {
                 let index = self.playing.as_ref().and_then(|p| self.index_of(&p.uid));
                 match index {
-                    Some(i) if view.exists && view.playing && !view.paused => self.start(i, 0),
+                    // Re-open at the current position (an output-device switch must not
+                    // send the listener back to the start of the track).
+                    Some(i) if view.exists && view.playing && !view.paused => {
+                        self.start(i, view.pos_ms)
+                    }
                     _ => Vec::new(),
                 }
             }
@@ -1162,6 +1171,16 @@ mod tests {
         let snap = c.snapshot(&idle(), 0);
         assert_eq!(snap.error.as_deref(), Some("Couldn't play B"));
         assert_eq!(snap.uid.as_deref(), Some("c"));
+    }
+
+    #[test]
+    fn restarting_for_a_new_output_device_keeps_the_position() {
+        let mut c = core_playing(&["a", "b"], "a");
+        let fx = c.command(Command::Restart, &playing("a", 42_000), 0);
+        assert!(
+            fx.iter().any(|e| matches!(e, Effect::Start { uid, start_ms: 42_000, .. } if uid == "a")),
+            "{fx:?}"
+        );
     }
 
     #[test]

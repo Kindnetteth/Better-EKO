@@ -202,7 +202,7 @@ const FFT_N: usize = 4096;
 const N_BANDS: usize = 32;
 
 /// Number of log-spaced bands in the calibrated dBFS analyzer feed (`spectrum_db()`).
-pub const SPEC_BANDS: usize = 96;
+pub const SPEC_BANDS: usize = 192;
 /// Analyzer frequency range (Hz).
 pub const SPEC_LO_HZ: f32 = 20.0;
 pub const SPEC_HI_HZ: f32 = 20_000.0;
@@ -361,8 +361,13 @@ fn segment_at(starts: &[usize], pos: usize) -> usize {
 pub enum Next {
     /// Nothing: let the session run out.
     Nothing,
-    /// Open this, and join it if its sample rate matches.
-    Open { uid: String, source: Source },
+    /// Open this, and join it if its sample rate matches. `rg_db` is the ReplayGain the
+    /// engine applies to it, switched in at the exact sample where it starts.
+    Open {
+        uid: String,
+        source: Source,
+        rg_db: Option<f32>,
+    },
     /// There is a next item, but it can't be played right now.
     Unplayable { uid: String },
 }
@@ -483,6 +488,10 @@ struct Shared {
     dsp_input: Mutex<triple_buffer::Input<DspSnapshot>>,
     vol: AtomicU32,
     rg_gain: AtomicU32,
+    /// ReplayGain (linear) for the next joined item, and the sample index where it starts
+    /// (`usize::MAX` = none pending). Applied by the callback at that exact sample.
+    pending_rg: AtomicU32,
+    pending_rg_at: AtomicUsize,
     seg_starts: Mutex<Vec<usize>>,
     /// One per entry in `seg_starts`: which item that stretch is, and its stream facts.
     seg_meta: Mutex<Vec<SegMeta>>,
@@ -1259,8 +1268,9 @@ fn decode_and_play(
             };
 
             let vol = f32::from_bits(cb.vol.load(Ordering::Relaxed));
-            let rg = f32::from_bits(cb.rg_gain.load(Ordering::Relaxed));
-            let bit_perfect = is_bitperfect(eq_active, vol, rg);
+            let mut rg = f32::from_bits(cb.rg_gain.load(Ordering::Relaxed));
+            let mut bit_perfect = is_bitperfect(eq_active, vol, rg);
+            let mut rg_switch_at = cb.pending_rg_at.load(Ordering::Relaxed);
             let buf = cb.samples.lock().unwrap_or_else(|e| e.into_inner());
             let len = buf.len();
             let mut p = cb.pos.load(Ordering::Relaxed);
@@ -1269,6 +1279,14 @@ fn decode_and_play(
             let tap = &cb.tap;
             let mut t = tap.written();
             for frame in data.chunks_mut(out_ch) {
+                if p >= rg_switch_at {
+                    // Gapless seam reached: the next item's ReplayGain starts here.
+                    rg = f32::from_bits(cb.pending_rg.load(Ordering::Relaxed));
+                    cb.rg_gain.store(rg.to_bits(), Ordering::Relaxed);
+                    cb.pending_rg_at.store(usize::MAX, Ordering::Relaxed);
+                    rg_switch_at = usize::MAX;
+                    bit_perfect = is_bitperfect(eq_active, vol, rg);
+                }
                 if p + out_ch <= len {
                     if bit_perfect {
                         frame.copy_from_slice(&buf[p..p + out_ch]);
@@ -1408,7 +1426,7 @@ fn decode_and_play(
                     *shared.end.lock().unwrap() = EndReason::OpenFailed { uid };
                     None
                 }
-                Next::Open { uid, source } => match open_source(source) {
+                Next::Open { uid, source, rg_db } => match open_source(source) {
                     None => {
                         *shared.end.lock().unwrap() = EndReason::OpenFailed { uid };
                         None
@@ -1419,7 +1437,7 @@ fn decode_and_play(
                     // NOT `out_rate`: on a device locked to another rate (44.1k files on a
                     // 48k Bluetooth output) an `== out_rate` check fails on every track and
                     // silently kills gapless.
-                    Some(nd) if nd.file_rate == file_rate => Some((uid, nd)),
+                    Some(nd) if nd.file_rate == file_rate => Some((uid, nd, rg_db)),
                     // A real rate change: this session can't play it. Leave it opened for
                     // the next one, so a stream is not downloaded twice.
                     Some(nd) => {
@@ -1430,8 +1448,14 @@ fn decode_and_play(
                 },
             };
             match joined {
-                Some((uid, nd)) => {
+                Some((uid, nd, rg_db)) => {
                     let boundary = shared.samples.lock().unwrap().len();
+                    // Sample-accurate ReplayGain at the gapless seam: the callback switches
+                    // to the next item's gain exactly when the playhead crosses `boundary`.
+                    shared
+                        .pending_rg
+                        .store(rg_db_to_linear(rg_db).to_bits(), Ordering::SeqCst);
+                    shared.pending_rg_at.store(boundary, Ordering::SeqCst);
                     shared.seg_starts.lock().unwrap().push(boundary);
                     shared.seg_meta.lock().unwrap().push(SegMeta {
                         uid,
@@ -1563,6 +1587,8 @@ fn new_shared(
         dsp_input: Mutex::new(dsp_input),
         vol: AtomicU32::new(settings.vol_gain.to_bits()),
         rg_gain: AtomicU32::new(1.0f32.to_bits()),
+        pending_rg: AtomicU32::new(1.0f32.to_bits()),
+        pending_rg_at: AtomicUsize::new(usize::MAX),
         seg_starts: Mutex::new(vec![0]),
         seg_meta: Mutex::new(Vec::new()),
         opened: AtomicBool::new(false),

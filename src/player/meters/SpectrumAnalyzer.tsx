@@ -97,14 +97,24 @@ export function SpectrumAnalyzer({ className }: { className?: string }) {
     }
 
     // Ballistics + geometry per band
-    const colorOf = (fc: number) =>
-      spectrumColors === "split"
-        ? fc < BAND_SPLIT_HZ[0]
+    const colorOf = (fc: number) => {
+      if (spectrumColors === "split")
+        return fc < BAND_SPLIT_HZ[0]
           ? BAND_RGB[0]
           : fc < BAND_SPLIT_HZ[1]
             ? BAND_RGB[1]
-            : BAND_RGB[2]
-        : ink;
+            : BAND_RGB[2];
+      if (spectrumColors === "gradient") {
+        // Same magenta → violet → cyan ramp as the line style, by log frequency.
+        const t = Math.log(fc / LO) / span;
+        const lerp = (a: number[], b: number[], u: number) =>
+          a.map((v, k) => Math.round(v + (b[k] - v) * u)).join(",");
+        return t < 0.5
+          ? lerp([255, 70, 160], [150, 110, 255], t * 2)
+          : lerp([150, 110, 255], [60, 210, 255], (t - 0.5) * 2);
+      }
+      return ink;
+    };
     const grads = new Map<string, CanvasGradient>();
     const gradFor = (rgb: string) => {
       let g = grads.get(rgb);
@@ -153,46 +163,69 @@ export function SpectrumAnalyzer({ className }: { className?: string }) {
     }
 
     if (spectrumStyle === "line") {
-      // Filled curve; in split mode, each band region is clipped and tinted separately.
-      const regions: [number, number, string][] =
+      // Smooth curve through the band centres (quadratic segments via midpoints).
+      const smooth = (ysArr: number[]) => {
+        const path = new Path2D();
+        path.moveTo(padL, ysArr[0]);
+        path.lineTo(xs[0], ysArr[0]);
+        for (let i = 1; i < n; i++) {
+          const mx = (xs[i - 1] + xs[i]) / 2;
+          const my = (ysArr[i - 1] + ysArr[i]) / 2;
+          path.quadraticCurveTo(xs[i - 1], ysArr[i - 1], mx, my);
+        }
+        path.lineTo(xs[n - 1], ysArr[n - 1]);
+        path.lineTo(padL + pw, ysArr[n - 1]);
+        return path;
+      };
+      const path = smooth(ys);
+      const fill = new Path2D(path);
+      fill.lineTo(padL + pw, bottom);
+      fill.lineTo(padL, bottom);
+      fill.closePath();
+      const peakPath = spectrumPeaks ? smooth(Array.from(s.peak, (v) => yOf(v))) : null;
+
+      // Colour: one colour, three band regions, or a low→high frequency gradient.
+      const regions: [number, number, string | null][] =
         spectrumColors === "split"
           ? [
               [padL, xOf(BAND_SPLIT_HZ[0]), BAND_RGB[0]],
               [xOf(BAND_SPLIT_HZ[0]), xOf(BAND_SPLIT_HZ[1]), BAND_RGB[1]],
               [xOf(BAND_SPLIT_HZ[1]), padL + pw, BAND_RGB[2]],
             ]
-          : [[padL, padL + pw, ink]];
-      const path = new Path2D();
-      path.moveTo(padL, ys[0]);
-      for (let i = 0; i < n; i++) path.lineTo(xs[i], ys[i]);
-      path.lineTo(padL + pw, ys[n - 1]);
-      const fill = new Path2D(path);
-      fill.lineTo(padL + pw, bottom);
-      fill.lineTo(padL, bottom);
-      fill.closePath();
+          : [[padL, padL + pw, spectrumColors === "gradient" ? null : ink]];
       for (const [x0, x1, rgb] of regions) {
         ctx.save();
         ctx.beginPath();
         ctx.rect(x0, padT, x1 - x0, ph);
         ctx.clip();
-        const g = ctx.createLinearGradient(0, padT, 0, bottom);
-        g.addColorStop(0, `rgba(${rgb},0.45)`);
-        g.addColorStop(1, `rgba(${rgb},0.05)`);
-        ctx.fillStyle = g;
-        ctx.fill(fill);
-        ctx.strokeStyle = `rgba(${rgb},0.95)`;
-        ctx.lineWidth = 1.5;
+        if (rgb) {
+          const g = ctx.createLinearGradient(0, padT, 0, bottom);
+          g.addColorStop(0, `rgba(${rgb},0.42)`);
+          g.addColorStop(1, `rgba(${rgb},0.04)`);
+          ctx.fillStyle = g;
+          ctx.fill(fill);
+          ctx.strokeStyle = `rgba(${rgb},0.95)`;
+        } else {
+          // Frequency gradient (magenta lows → violet mids → cyan highs).
+          const hg = (a: number) => {
+            const g = ctx.createLinearGradient(padL, 0, padL + pw, 0);
+            g.addColorStop(0, `rgba(255,70,160,${a})`);
+            g.addColorStop(0.5, `rgba(150,110,255,${a})`);
+            g.addColorStop(1, `rgba(60,210,255,${a})`);
+            return g;
+          };
+          ctx.fillStyle = hg(0.32);
+          ctx.fill(fill);
+          ctx.strokeStyle = hg(1);
+        }
+        ctx.lineWidth = 1.6;
+        ctx.lineJoin = "round";
         ctx.stroke(path);
-        if (spectrumPeaks) {
-          ctx.beginPath();
-          for (let i = 0; i < n; i++) {
-            const y = yOf(s.peak[i]);
-            if (i === 0) ctx.moveTo(xs[i], y);
-            else ctx.lineTo(xs[i], y);
-          }
-          ctx.strokeStyle = `rgba(${rgb},0.35)`;
+        if (peakPath) {
+          ctx.globalAlpha = 0.4;
           ctx.lineWidth = 1;
-          ctx.stroke();
+          ctx.stroke(peakPath);
+          ctx.globalAlpha = 1;
         }
         ctx.restore();
       }

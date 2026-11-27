@@ -65,6 +65,8 @@ export interface MeterFrame {
   peak: number[];
   correlation: number | null;
   scope: number[];
+  /** Band-split scope frames: [lowL, lowR, midL, midR, highL, highR] × n. */
+  scopeBands: number[];
   rate: number;
   channels: number;
 }
