@@ -1,0 +1,3584 @@
+/* EKO — Porcelain neumorphic design system */
+:root {
+  --bg: #e9e7e0;
+  --bg2: #eeece5;
+  --light: #ffffff;
+  --dark: #c3c1b8;
+  --ink: #2c2b27;
+  --ink-2: #686762; /* nudged from #6f6e67 — passes WCAG AA 4.5:1 on --bg */
+  --ink-3: #9b9a92;
+  --accent: #ef6a1e;
+  --accent-2: #ff8c42;
+  --accent-ink: #fffaf6;
+  --accent-rgb: 239, 106, 30;
+  --line: rgba(0, 0, 0, 0.055);
+  --out: 7px 7px 16px var(--dark), -7px -7px 16px var(--light);
+  --out-sm: 4px 4px 9px var(--dark), -4px -4px 9px var(--light);
+  --out-xs: 2px 2px 5px var(--dark), -2px -2px 5px var(--light);
+  --lift: 0 8px 18px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.1);
+  --lift-sm: 0 4px 11px rgba(0, 0, 0, 0.13), 0 1px 2px rgba(0, 0, 0, 0.1);
+  --bevel: inset 1px 1px 1.5px rgba(255, 255, 255, 0.65), inset -1px -1px 1.5px rgba(0, 0, 0, 0.05);
+  --in: inset 4px 4px 9px var(--dark), inset -4px -4px 9px var(--light);
+  --in-deep: inset 7px 7px 14px var(--dark), inset -6px -6px 13px var(--light);
+  --font: "Helvetica Neue", "Inter", -apple-system, Helvetica, Arial, sans-serif;
+  --mono: "SF Mono", ui-monospace, "Roboto Mono", Menlo, monospace;
+  --screen: #181b16;
+  --g: #7ad24a;
+  --g2: #5e8f2a;
+  --a: #f0b03a;
+  --r: #e8633a;
+  --spec-rgb: 64, 59, 52; /* spectrum bar colour (translucent monochrome) */
+  --art-bg: #d8d6cd; /* placeholder cover/art background */
+  --hover: rgba(0, 0, 0, 0.05); /* subtle row/control hover tint */
+  --ec: cubic-bezier(0.34, 0.01, 0.2, 1);
+}
+/* ---- Dark (Graphite) theme: override the base tokens; shadows/accent cascade ---- */
+[data-theme="dark"] {
+  --bg: #23262c;
+  --bg2: #272a31;
+  --light: #2f333b;
+  --dark: #141519;
+  --ink: #eceef0;
+  --ink-2: #a3a6ad;
+  --ink-3: #8e9198; /* nudged from #70737a — passes WCAG AA 4.5:1 on --bg and --bg2 */
+  --line: rgba(255, 255, 255, 0.05);
+  --spec-rgb: 230, 233, 236;
+  --art-bg: #2f3137;
+  --hover: rgba(255, 255, 255, 0.06);
+  /* sleek dark neumorphism — deep shadow for dimension, gentle highlight (no glow) */
+  --out: 5px 5px 13px var(--dark), -3px -3px 9px var(--light);
+  --out-sm: 3px 3px 7px var(--dark), -2px -2px 6px var(--light);
+  --out-xs: 2px 2px 5px var(--dark), -2px -2px 4px var(--light);
+  --bevel: inset 1px 1px 1px rgba(255, 255, 255, 0.055), inset -1px -1px 1px rgba(0, 0, 0, 0.28);
+  --in: inset 4px 4px 9px var(--dark), inset -3px -3px 8px var(--light);
+  --in-deep: inset 6px 6px 13px var(--dark), inset -4px -4px 10px var(--light);
+  --lift: 0 10px 22px rgba(0, 0, 0, 0.55), 0 2px 5px rgba(0, 0, 0, 0.45);
+  --lift-sm: 0 5px 13px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+.app[data-theme="dark"] {
+  background:
+    radial-gradient(120% 95% at 50% -12%, #2b2f36, transparent 58%),
+    radial-gradient(130% 120% at 85% 115%, #1b1d22, transparent 60%), var(--bg);
+  box-shadow:
+    0 50px 110px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+[data-theme="dark"] .topbar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.022), transparent);
+}
+[data-theme="dark"] .bar {
+  background: linear-gradient(0deg, rgba(255, 255, 255, 0.018), transparent);
+}
+[data-theme="dark"] .cover,
+[data-theme="dark"] .art {
+  background: #2f3137;
+}
+[data-theme="dark"] .cover::after {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+[data-theme="dark"] .track {
+  background: #1d1f23;
+}
+.app[data-theme="dark"]::before {
+  opacity: 0.35;
+}
+
+/* ---- Accent presets: user-selectable via [data-accent]. The default
+   (orange) lives in :root; these override only the accent tokens, so they
+   apply equally in light + dark. Keep in sync with ACCENTS in useUiStore.ts. ---- */
+[data-accent="violet"] {
+  --accent: #6a5cf0;
+  --accent-2: #8d7dff;
+  --accent-ink: #fbfaff;
+  --accent-rgb: 106, 92, 240;
+}
+[data-accent="blue"] {
+  --accent: #2f8fff;
+  --accent-2: #5cabff;
+  --accent-ink: #f6fbff;
+  --accent-rgb: 47, 143, 255;
+}
+[data-accent="teal"] {
+  --accent: #13b5a6;
+  --accent-2: #3ed6c7;
+  --accent-ink: #f3fffd;
+  --accent-rgb: 19, 181, 166;
+}
+[data-accent="graphite"] {
+  --accent: #8a8780;
+  --accent-2: #a8a59d;
+  --accent-ink: #ffffff;
+  --accent-rgb: 138, 135, 128;
+}
+[data-accent="cyan"] {
+  --accent: #28d8f7;
+  --accent-2: #b6f4ff;
+  --accent-ink: #042027; /* dark ink on the bright cyan fill */
+  --accent-rgb: 40, 216, 247;
+}
+
+/* ============================================================
+   SKIN: "Studio" — the warm matte "device" theme (from the approved
+   concept). The differentiator from Porcelain is NOT a tint: it's a
+   different MATERIAL. Porcelain = domed dual-soft neumorphism. Studio
+   = flat matte faces, a seated drop shadow + a crisp white top edge,
+   warm #f3f1ec surfaces, mono device labels. All token-driven, so the
+   recipe below re-skins every surface at once.
+   ============================================================ */
+[data-skin="studio"] {
+  --bg: #e4e0d8;
+  --bg2: #efece6;
+  --light: #ffffff;
+  --dark: #cdc7bb;
+  --ink: #3b3933;
+  --ink-2: #65625a; /* nudged from #6d6a61 — passes WCAG AA 4.5:1 on studio --bg */
+  --ink-3: #a4a096;
+  --line: rgba(62, 58, 50, 0.08);
+  --art-bg: #e7e3da;
+  --hover: rgba(62, 58, 50, 0.05);
+  /* FLAT MATTE material — a seated drop shadow + crisp white top edge, NOT Porcelain's
+     domed dual-neumorphism. This is what makes Studio read as a device, not a recolour. */
+  --out:
+    0 2px 4px rgba(62, 58, 50, 0.16), 0 14px 24px -12px rgba(62, 58, 50, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 0 0 1px rgba(255, 255, 255, 0.55);
+  --out-sm:
+    0 1.5px 3px rgba(62, 58, 50, 0.15), 0 8px 15px -9px rgba(62, 58, 50, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --out-xs: 0 1px 2px rgba(62, 58, 50, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --bevel: inset 0 1px 1px rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(62, 58, 50, 0.04);
+  --in: inset 2px 2px 5px rgba(62, 58, 50, 0.16), inset -2px -2px 5px rgba(255, 255, 255, 0.92);
+  --in-deep: inset 3px 3px 7px rgba(62, 58, 50, 0.22), inset -3px -3px 6px rgba(255, 255, 255, 0.9);
+  --lift: 0 14px 28px -10px rgba(62, 58, 50, 0.4), 0 2px 6px rgba(62, 58, 50, 0.18);
+  --lift-sm: 0 7px 16px -9px rgba(62, 58, 50, 0.34), 0 1px 3px rgba(62, 58, 50, 0.15);
+}
+.app[data-skin="studio"] {
+  background:
+    radial-gradient(120% 90% at 50% -6%, #f1eee8, transparent 55%),
+    radial-gradient(120% 110% at 50% 112%, #d2cdc2, transparent 55%), var(--bg);
+}
+/* Studio dark = WARM device (matches the approved concept), NOT the old cool blue-gray. The shell
+   (.app/.main/body) reads --bg, so these must be warm or the center clashes with the warm chrome. */
+[data-skin="studio"][data-theme="dark"] {
+  --bg: #191714;
+  --bg2: #201d18;
+  --light: #34302a;
+  --dark: #0d0b08;
+  --ink: #ece8e0;
+  --ink-2: #a8a39a;
+  --ink-3: #8a857c; /* nudged from #746f66 — passes WCAG AA 4.5:1 on studio dark --bg and --bg2 */
+  --line: rgba(255, 255, 255, 0.05);
+  --art-bg: #242019;
+  --hover: rgba(255, 255, 255, 0.05);
+  --out: 5px 5px 13px #0d0b08, -3px -3px 9px #34302a;
+  --out-sm: 3px 3px 8px #0d0b08, -2px -2px 6px #34302a;
+  --out-xs: 2px 2px 5px #0d0b08, -2px -2px 4px #34302a;
+  --bevel: inset 1px 1px 1px rgba(255, 255, 255, 0.06), inset -1px -1px 1px rgba(0, 0, 0, 0.32);
+  --in: inset 4px 4px 9px #0d0b08, inset -3px -3px 8px #34302a;
+  --in-deep: inset 6px 6px 13px #0a0806, inset -4px -4px 10px #34302a;
+}
+.app[data-skin="studio"][data-theme="dark"] {
+  background:
+    radial-gradient(120% 95% at 50% -12%, #241f17, transparent 58%),
+    radial-gradient(130% 120% at 85% 115%, #14110c, transparent 60%), var(--bg);
+}
+
+/* ============================================================
+   STUDIO control material — flat-top, matte, crisp-edged faces
+   across the device controls (the concept's look), vs Porcelain's
+   domed neumorphism. Light here; dark mirrored below.
+   ============================================================ */
+/* round / raised device faces */
+[data-skin="studio"] .tbtn,
+[data-skin="studio"] .knob-dial .hub,
+[data-skin="studio"] .fader .cap {
+  background: radial-gradient(135% 135% at 50% 38%, #ffffff, #f3efe8 60%, #d4cfc4 100%);
+  box-shadow:
+    0 3px 5px rgba(62, 58, 50, 0.18),
+    0 12px 20px -7px rgba(62, 58, 50, 0.24),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+    0 0 0 1px rgba(255, 255, 255, 0.6);
+}
+[data-skin="studio"] .tbtn:active {
+  box-shadow:
+    inset 0 2px 5px rgba(150, 144, 132, 0.28),
+    0 1px 2px rgba(62, 58, 50, 0.2);
+  transform: translateY(1px) scale(0.97);
+}
+/* play — flat-top accent puck with an accent halo */
+[data-skin="studio"] .tbtn.play {
+  background: radial-gradient(135% 135% at 50% 34%, var(--accent-2), var(--accent) 80%);
+  box-shadow:
+    0 12px 24px -7px rgba(62, 58, 50, 0.3),
+    0 0 22px -3px var(--accent),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+/* pill buttons (EQ preset etc.) — flatter, crisp */
+[data-skin="studio"] .pillbtn {
+  background: radial-gradient(140% 170% at 50% 28%, #ffffff, #f1ede6 100%);
+  box-shadow:
+    0 2px 4px rgba(62, 58, 50, 0.16),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9),
+    0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+/* Transport utility buttons (lyrics / sleep / queue) → ALL get Studio's .ibtn rounded-square
+   device face, so the row is consistent (previously only the sleep button was restyled, leaving
+   lyrics + queue as round generic .icon-btns of a different shade). */
+[data-skin="studio"] .right .icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: radial-gradient(135% 135% at 50% 35%, #ffffff, #f1ede6);
+  box-shadow:
+    0 2px 4px rgba(62, 58, 50, 0.18),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9),
+    0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+/* ---- dark mirror ---- */
+[data-skin="studio"][data-theme="dark"] .tbtn,
+[data-skin="studio"][data-theme="dark"] .knob-dial .hub,
+[data-skin="studio"][data-theme="dark"] .fader .cap {
+  background: radial-gradient(135% 135% at 50% 35%, #2e353f, #20262f 68%, #151a21 100%);
+  box-shadow:
+    0 3px 6px rgba(0, 0, 0, 0.5),
+    0 10px 18px -6px rgba(0, 0, 0, 0.5),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.1),
+    0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+[data-skin="studio"][data-theme="dark"] .right .icon-btn {
+  background: radial-gradient(135% 135% at 50% 35%, #34302a, #221f1b);
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.45),
+    inset 0 1px 1px rgba(255, 255, 255, 0.06),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+[data-skin="studio"][data-theme="dark"] .tbtn.play {
+  box-shadow:
+    0 10px 22px -6px rgba(0, 0, 0, 0.55),
+    0 0 22px -3px var(--accent),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.4),
+    0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+[data-skin="studio"][data-theme="dark"] .pillbtn {
+  /* warm device face (matches kit-studio --face); was a stray cool blue-grey */
+  background: radial-gradient(140% 170% at 50% 28%, #34302a, #221f1b 100%);
+  box-shadow:
+    0 2px 5px rgba(0, 0, 0, 0.5),
+    inset 0 1px 1px rgba(255, 255, 255, 0.08),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+}
+body {
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  color: var(--ink);
+}
+
+.app {
+  position: relative;
+  height: 100vh;
+  width: 100vw;
+  color: var(--ink);
+  background:
+    radial-gradient(140% 120% at 22% 8%, #f0eee7, transparent 60%),
+    radial-gradient(120% 120% at 90% 100%, #dedcd3, transparent 55%), var(--bg);
+  display: grid;
+  grid-template-rows: 56px 1fr 116px;
+  grid-template-columns: 240px 1fr;
+  grid-template-areas: "top top" "side main" "bar bar";
+}
+.app::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0.5;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---- top bar (overlay title bar → leave room for traffic lights) ---- */
+.topbar {
+  grid-area: top;
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent);
+  border-bottom: 1px solid var(--line);
+}
+.brandzone {
+  width: 240px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 16px;
+  border-right: 1px solid var(--line);
+}
+.mainzone {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px 0 24px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.brand .bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2.5px;
+  height: 15px;
+}
+.brand .bars i {
+  width: 3px;
+  border-radius: 1.5px;
+  background: var(--accent);
+}
+.brand .bars i:nth-child(1) {
+  height: 8px;
+}
+.brand .bars i:nth-child(2) {
+  height: 15px;
+}
+.brand .bars i:nth-child(3) {
+  height: 5px;
+}
+.brand .bars i:nth-child(4) {
+  height: 11px;
+}
+@keyframes led {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.62;
+  }
+}
+.brand b {
+  font-size: 16px;
+  letter-spacing: 4px;
+  font-weight: 600;
+  line-height: 1;
+}
+/* Pro badge — sits beside the wordmark when the license tier is pro/trial.
+   Accent-coloured text on a faint accent tint + ring: legible on every accent and
+   in both themes (doesn't rely on the per-accent ink, which can wash out on the
+   bright accents). */
+.pro-badge {
+  margin-left: -1px;
+  padding: 2.5px 6px;
+  border-radius: 5px;
+  font: 700 8.5px/1 var(--mono);
+  letter-spacing: 2px;
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.16);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.55);
+}
+.brand span {
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--accent);
+  font-weight: 700;
+  align-self: flex-start;
+  margin-top: 1px;
+}
+.search {
+  flex: 1;
+  height: 38px;
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: var(--in);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  max-width: 440px;
+}
+/* Focus ring on the WRAPPER (kit .field:focus-within), not an outline on the inner input —
+   keeps the recessed pill shape and avoids a nested rectangle inside the field. */
+.search:focus-within {
+  box-shadow:
+    var(--in),
+    inset 0 0 0 1.5px rgba(var(--accent-rgb), 0.5);
+}
+.search svg {
+  width: 15px;
+  height: 15px;
+  opacity: 0.55;
+  flex: 0 0 auto;
+  color: var(--ink-3);
+}
+.search input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  outline: none;
+  font: 13px var(--font);
+  color: var(--ink);
+}
+.search input::placeholder {
+  color: var(--ink-3);
+}
+.spacer {
+  flex: 1;
+}
+/* source toggle */
+.srcseg {
+  display: flex;
+  background: var(--bg);
+  border-radius: 999px;
+  box-shadow: var(--in);
+  padding: 3px;
+}
+.srcseg b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: 0.2s var(--ec);
+}
+.srcseg b.on {
+  color: var(--ink);
+  background: var(--bg);
+  box-shadow: var(--out-xs), var(--bevel);
+}
+.srcseg b .led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* accent picker (topbar) */
+.accent-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+}
+.acc-sw {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  background: var(--c, var(--accent));
+  box-shadow:
+    var(--out-xs),
+    inset 0 1px 1px rgba(255, 255, 255, 0.4);
+  transition: transform 0.14s var(--ec);
+}
+.acc-sw:hover {
+  transform: scale(1.16);
+}
+.acc-sw.on {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3px var(--c);
+}
+/* skin picker (topbar) — compact segmented control */
+.skinseg {
+  display: flex;
+  background: var(--bg);
+  border-radius: 999px;
+  box-shadow: var(--in);
+  padding: 3px;
+}
+.skinseg b {
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: 0.2s var(--ec);
+}
+.skinseg b.on {
+  color: var(--ink);
+  background: var(--bg);
+  box-shadow: var(--out-xs), var(--bevel);
+}
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto; /* never let flex squish these into ovals when the row is tight */
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: var(--out-sm), var(--bevel);
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: 0.18s var(--ec);
+}
+.icon-btn:hover {
+  color: var(--ink);
+}
+.icon-btn:active {
+  box-shadow: var(--in);
+  transform: scale(0.97);
+}
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.icon-btn.on {
+  color: var(--accent);
+}
+
+/* Mini-EQ — dot-matrix spectrum used as an alternative transport meter (MiniEq.tsx → "miniEq"
+   meter variant). Recessed well built from chrome tokens so it re-tints with every skin, matching
+   the mini specwell in the UI kits. The canvas fills the well; Spectrum adds its own inner padding. */
+.minieq {
+  width: 92px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  background: var(--bg);
+  box-shadow: var(--in);
+  overflow: hidden;
+  position: relative;
+}
+.minieq-cv {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---- sidebar ---- */
+.side {
+  grid-area: side;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+.nav-grp .h {
+  font-size: 9.5px;
+  letter-spacing: 2.2px;
+  color: var(--ink-3);
+  font-weight: 700;
+  margin: 0 12px 8px;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 13px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  cursor: pointer;
+  margin-bottom: 3px;
+  transition: 0.18s var(--ec);
+  position: relative;
+}
+.nav-item svg {
+  width: 17px;
+  height: 17px;
+  opacity: 0.65;
+}
+.nav-item:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.nav-item.active {
+  color: var(--ink);
+  background: var(--bg);
+  box-shadow: var(--in);
+  font-weight: 600;
+}
+.nav-item.active svg {
+  opacity: 1;
+  color: var(--accent);
+}
+.nav-spacer {
+  flex: 1;
+}
+.dac-card {
+  background: var(--bg);
+  border-radius: 12px;
+  box-shadow: var(--out-sm), var(--bevel);
+  padding: 13px 15px;
+}
+.dac-card .t {
+  font-size: 9px;
+  letter-spacing: 1.8px;
+  color: var(--ink-3);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dac-card .t::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.dac-card .n {
+  font-size: 12.5px;
+  margin-top: 7px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dac-card .s {
+  font-size: 10.5px;
+  color: var(--accent);
+  margin-top: 3px;
+  font-family: var(--mono);
+}
+.dac-card .folder-actions {
+  display: flex;
+  gap: 16px;
+  margin-top: 10px;
+}
+.dac-card .folder-actions span {
+  font-size: 11px;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.dac-card .folder-actions span:hover {
+  text-decoration: underline;
+}
+
+/* ---- Pro-ish UI bits shared by OfflinePanel / Sidebar (scrobble) / UpdatePanel ---- */
+
+/* Gated feature row */
+.pro-feature-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.pro-feature-row__label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Toggle switch */
+.pro-toggle {
+  width: 32px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--bg);
+  box-shadow: var(--in);
+  cursor: pointer;
+  position: relative;
+  border: none;
+  flex: 0 0 auto;
+  transition: background 0.18s;
+}
+.pro-toggle--on {
+  background: var(--accent);
+  box-shadow: 0 0 0 0 transparent;
+}
+.pro-toggle__thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--light);
+  box-shadow: var(--out-xs);
+  transition: transform 0.18s var(--ec);
+}
+.pro-toggle--on .pro-toggle__thumb {
+  transform: translateX(14px);
+}
+
+/* Error text (UpdatePanel) */
+.pro-error {
+  font-size: 10.5px;
+  color: var(--r);
+  line-height: 1.4;
+}
+
+/* Action link (UpdatePanel) */
+.pro-action-link {
+  font-size: 11px;
+  color: var(--ink-3);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pro-action-link:hover {
+  color: var(--r);
+  text-decoration: underline;
+}
+
+/* ---- UpdatePanel ---- */
+.update-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.update-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.update-status__label {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+/* Simple CSS spinner matching the neumorphic palette */
+.update-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: update-spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes update-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.update-available {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.update-version {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  letter-spacing: 0.01em;
+}
+.update-notes {
+  font-size: 11px;
+  color: var(--ink-3);
+  line-height: 1.45;
+  /* teaser: clamp to a few lines so the panel never becomes a wall of text */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.update-later {
+  align-self: center;
+  font-size: 11px;
+  color: var(--ink-3);
+  cursor: pointer;
+  padding: 2px 6px;
+  transition: color 0.12s ease;
+}
+.update-later:hover {
+  color: var(--ink-2);
+}
+.update-actions {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.update-actions--row {
+  flex-direction: row;
+}
+/* Compound selector (.pillbtn.update-install-btn) so these win over the base `.pillbtn` rule,
+   which is declared LATER in this file and — at equal specificity — was overriding the accent
+   colour (and display) back to the muted `--ink-2` pill default. That silent cascade override is
+   why the "Download & Install" CTA rendered grey instead of the intended accent. */
+.pillbtn.update-install-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  white-space: nowrap;
+  color: var(--accent);
+}
+.update-install-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+.update-progress-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.update-progress-bar__fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+  transition: width 0.15s ease;
+}
+.update-error {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ---- main ---- */
+.main {
+  grid-area: main;
+  padding: 18px 24px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.main-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 20px 0 16px;
+  flex: 0 0 auto;
+}
+.viewseg,
+.seg {
+  display: flex;
+  background: var(--bg);
+  border-radius: 999px;
+  box-shadow: var(--in);
+  padding: 4px;
+}
+.viewseg b {
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  cursor: pointer;
+  font-weight: 500;
+  transition: 0.2s var(--ec);
+}
+.viewseg b.on {
+  color: var(--ink);
+  background: var(--bg);
+  box-shadow: var(--out-xs), var(--bevel);
+}
+.count {
+  font-size: 12px;
+  color: var(--ink-3);
+  font-family: var(--mono);
+}
+.seg b {
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  cursor: pointer;
+  font-weight: 500;
+  transition: 0.2s var(--ec);
+}
+.seg b.on {
+  color: var(--ink);
+  background: var(--bg);
+  box-shadow: var(--out-xs), var(--bevel);
+  font-weight: 600;
+}
+
+.view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: fade 0.4s var(--ec);
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* album grid */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 22px;
+  overflow-y: auto;
+  padding: 10px 18px 22px;
+  margin: 0 -18px;
+  align-content: start;
+}
+.card {
+  cursor: pointer;
+}
+.cover {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  box-shadow: var(--lift);
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.26s var(--ec),
+    box-shadow 0.26s var(--ec);
+  background: var(--art-bg);
+}
+.cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.09);
+}
+.card:hover .cover {
+  transform: translateY(-4px) scale(1.012);
+  box-shadow:
+    0 16px 32px rgba(0, 0, 0, 0.2),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+}
+.cover .b {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  font: 700 8.5px/1 var(--mono);
+  letter-spacing: 0.4px;
+  color: var(--accent-ink);
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+  padding: 4px 7px;
+  border-radius: 7px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
+  z-index: 2;
+}
+.card .ct {
+  margin-top: 11px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card .ca {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grid::-webkit-scrollbar,
+.side::-webkit-scrollbar,
+.tracklist::-webkit-scrollbar {
+  width: 9px;
+}
+.grid::-webkit-scrollbar-thumb,
+.side::-webkit-scrollbar-thumb,
+.tracklist::-webkit-scrollbar-thumb {
+  background: var(--dark);
+  border-radius: 9px;
+  border: 2px solid var(--bg);
+}
+
+/* album detail / track list */
+.detail {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.detail-head {
+  display: flex;
+  gap: 18px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+  flex: 0 0 auto;
+}
+.detail-head .art {
+  width: 128px;
+  height: 128px;
+  border-radius: 16px;
+  box-shadow: var(--lift);
+  overflow: hidden;
+  flex: 0 0 auto;
+  background: var(--art-bg);
+}
+.detail-head .art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.detail-head h2 {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+.detail-head .meta {
+  font-size: 13px;
+  color: var(--ink-3);
+  margin-top: 6px;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+  cursor: pointer;
+  margin-bottom: 12px;
+}
+.lib-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.lib-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 16px;
+}
+.lib-sort-lbl {
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  color: var(--ink-3);
+  margin-right: 4px;
+}
+.seg-btn {
+  font: 600 11px var(--font);
+  letter-spacing: 0.3px;
+  color: var(--ink-3);
+  background: transparent;
+  border: none;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: 0.15s;
+}
+.seg-btn:hover {
+  color: var(--ink);
+}
+.seg-btn.on {
+  background: var(--bg);
+  box-shadow: var(--in);
+  color: var(--accent);
+}
+.lib-title {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+.lib-count {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  box-shadow: var(--out-sm);
+  margin-top: 14px;
+}
+.detail-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 14px;
+}
+.detail-actions .btn {
+  margin-top: 0;
+}
+.btn.ghost {
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: var(--out-sm);
+}
+.btn.ghost:hover {
+  color: var(--accent);
+}
+.btn:active {
+  transform: scale(0.98);
+}
+.tracklist {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.trow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.trow:hover {
+  background: var(--hover);
+}
+.trow.playing {
+  background: var(--bg);
+  box-shadow: var(--in);
+  color: var(--accent);
+  font-weight: 600;
+}
+.trow .n {
+  width: 22px;
+  color: var(--ink-3);
+  font: 11px var(--mono);
+  text-align: right;
+  flex: 0 0 auto;
+}
+.trow .tt {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trow .du {
+  color: var(--ink-3);
+  font: 11px var(--mono);
+  flex: 0 0 auto;
+}
+
+/* ---- deck ---- */
+.deck {
+  gap: 15px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  /* overflow-y:auto makes overflow-x compute to `auto` too, so the deck clips
+     horizontally — cutting the neumorphic shadows of edge elements (the cover on
+     the left, the FLAT/PREAMP pills on the right). Bleed out with a negative
+     margin + matching padding (the same trick .grid uses) to give shadows room. */
+  padding: 6px 16px;
+  margin: 0 -16px;
+}
+.well {
+  background: var(--bg);
+  box-shadow: var(--in-deep);
+  border-radius: 17px;
+  padding: 13px;
+}
+.screen {
+  background: transparent;
+  border-radius: 9px;
+  position: relative;
+  overflow: hidden;
+}
+.vfd {
+  font-family: var(--font);
+  color: var(--ink);
+  position: relative;
+  z-index: 4;
+}
+.vfd .lab {
+  font-size: 9.5px;
+  letter-spacing: 2px;
+  color: var(--ink-3);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+}
+/* animated "now playing" bars in the VFD */
+.eqglyph {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.6px;
+  height: 9px;
+  margin-left: 8px;
+}
+.eqglyph i {
+  width: 2px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 1px;
+  animation: eqb 0.9s ease-in-out infinite;
+}
+.eqglyph i:nth-child(1) {
+  animation-delay: 0s;
+}
+.eqglyph i:nth-child(2) {
+  animation-delay: 0.28s;
+}
+.eqglyph i:nth-child(3) {
+  animation-delay: 0.52s;
+}
+.eqglyph i:nth-child(4) {
+  animation-delay: 0.16s;
+}
+.eqglyph.paused i {
+  animation-play-state: paused;
+  height: 2px;
+}
+@keyframes eqb {
+  0%,
+  100% {
+    height: 2px;
+  }
+  50% {
+    height: 9px;
+  }
+}
+/* slow VFD title drift so long readouts breathe */
+.vfd .scrolltt {
+  display: inline-block;
+  white-space: nowrap;
+}
+.deck-disp {
+  display: flex;
+  gap: 16px;
+  align-items: stretch;
+  height: 98px;
+  flex: 0 0 auto;
+}
+.deck-disp .art {
+  width: 98px;
+  height: 98px;
+  border-radius: 14px;
+  box-shadow: var(--lift);
+  overflow: hidden;
+  flex: 0 0 auto;
+  background: var(--art-bg);
+}
+.deck-disp .art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.deck-disp .well {
+  flex: 1;
+}
+.deck-disp .screen {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px 8px;
+}
+.sigpath {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex: 0 0 auto;
+  padding: 13px 24px;
+  border-radius: 13px;
+  background: var(--bg);
+  box-shadow: var(--in);
+  font-family: var(--font);
+}
+.sigpath .sp-node {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 0 1 auto;
+  /* Positioned so .sp-menu anchors to THIS node (not a far ancestor, which placed it at the
+     view top where .main's overflow:hidden / .view's scroll clipped it). */
+  position: relative;
+}
+.sigpath .sp-k {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 1.7px;
+  color: var(--ink-3);
+}
+.sigpath .sp-v {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sigpath .sp-out {
+  cursor: pointer;
+  position: relative;
+  text-align: right;
+}
+.sigpath .sp-out .sp-k {
+  justify-content: flex-end;
+  color: var(--accent);
+}
+/* ReplayGain picker — same clickable, menu-anchoring node as the output picker */
+.sigpath .sp-rg {
+  cursor: pointer;
+  position: relative;
+  text-align: right;
+}
+.sigpath .sp-rg .sp-k {
+  justify-content: flex-end;
+  color: var(--accent);
+}
+.sigpath .sp-caret {
+  font-size: 9px;
+  opacity: 0.85;
+}
+/* engraved channel carved into the recessed panel — ends dissolve into the surface so it
+   reads as a conduit between the nodes, not a slider track */
+.sigpath .sp-link {
+  flex: 1 1 auto;
+  min-width: 34px;
+  height: 4px;
+  align-self: center;
+  margin: 0 16px;
+  border-radius: 4px;
+  background: var(--bg);
+  box-shadow:
+    inset 1px 1px 2px var(--dark),
+    inset -1px -1px 2px var(--light);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+.sigpath .sp-seal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding-left: 22px;
+  border-left: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+.sigpath .sp-ring {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  box-shadow: var(--in);
+  color: var(--ink-3);
+  transition: 0.2s var(--ec);
+}
+.sigpath .sp-ring svg {
+  width: 17px;
+  height: 17px;
+}
+.sigpath .sp-seal-lab {
+  font:
+    700 8px ui-monospace,
+    Menlo,
+    monospace;
+  letter-spacing: 1px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.sigpath.pure .sp-ring {
+  color: var(--accent);
+  box-shadow: var(--out-sm), var(--bevel);
+}
+.sigpath.pure .sp-seal-lab {
+  color: var(--accent);
+}
+.sigpath .sp-menu {
+  /* Open DOWNWARD into the spacious spectrum/EQ area — SignalPath sits near the deck top, so an
+     upward menu runs off the top and gets clipped by the view's overflow. */
+  top: calc(100% + 12px);
+  bottom: auto;
+  right: 0;
+  min-width: 240px;
+  max-width: 360px;
+  max-height: 320px;
+  overflow-y: auto;
+  text-align: left;
+}
+.sigpath .sp-menu .mi {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.deck-spec {
+  flex: 1;
+  min-height: 80px;
+}
+.deck-spec .well {
+  height: 100%;
+}
+.deck-spec .screen {
+  height: 100%;
+}
+.deck-spec canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  z-index: 2;
+}
+.deck-eq {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex: 0 0 auto;
+}
+.eqfaders {
+  display: flex;
+  gap: 14px;
+  align-items: flex-end;
+  flex: 1;
+  height: 164px;
+  padding: 4px 6px;
+}
+.fader {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+}
+.fader .rail {
+  flex: 1;
+  width: 9px;
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: var(--in);
+  position: relative;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.fader .cap {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 13px;
+  border-radius: 5px;
+  background: var(--bg);
+  box-shadow: var(--out-xs), var(--bevel);
+}
+.fader .cap::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: var(--accent);
+  border-radius: 2px;
+}
+.fader .fl {
+  font: 9px/1 var(--mono);
+  color: var(--ink-3);
+}
+/* EQ knobs — the Studio skin swaps the faders for these (DeckView).
+   Flat-top matte body + accent gauge arc + indicator: the concept's EQ. */
+.eqknobs {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  flex: 1;
+  padding: 6px 2px;
+}
+.eqknobs .ctl {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.eqknobs .fl {
+  font: 9px/1 var(--mono);
+  color: var(--ink-3);
+}
+.eqknob {
+  position: relative;
+  width: 100%;
+  max-width: 54px;
+  aspect-ratio: 1 / 1;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.eqknob .arc {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(135deg);
+  overflow: visible;
+}
+.eqknob .arc .trk {
+  fill: none;
+  stroke: rgba(40, 48, 66, 0.16);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 75 25; /* dash+gap must sum to pathLength (100) or the arc wraps */
+}
+.eqknob .arc .val {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 0 100;
+}
+.eqknob .body {
+  position: absolute;
+  inset: 9%;
+  border-radius: 50%;
+  background: radial-gradient(135% 135% at 50% 35%, #ffffff, #eef1f6 70%, #e3e8f0 100%);
+  box-shadow:
+    0 3px 5px rgba(40, 48, 66, 0.18),
+    0 9px 16px -6px rgba(40, 48, 66, 0.22),
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.95);
+}
+.eqknob .top {
+  position: absolute;
+  inset: 17%;
+  border-radius: 50%;
+  background: radial-gradient(135% 135% at 50% 38%, #ffffff, #f5f7fb 72%, #eef1f6 100%);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+    0 0 0 1px rgba(255, 255, 255, 0.6),
+    0 3px 5px rgba(40, 48, 66, 0.2);
+}
+.eqknob .dial {
+  position: absolute;
+  inset: 17%;
+  border-radius: 50%;
+}
+.eqknob .ind {
+  position: absolute;
+  top: 10%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.3);
+}
+[data-theme="dark"] .eqknob .arc .trk {
+  stroke: rgba(255, 255, 255, 0.12);
+}
+[data-theme="dark"] .eqknob .body {
+  background: radial-gradient(135% 135% at 50% 35%, #2e353f, #20262f 70%, #151a21 100%);
+  box-shadow:
+    0 3px 6px rgba(0, 0, 0, 0.5),
+    0 9px 16px -6px rgba(0, 0, 0, 0.5),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.1);
+}
+[data-theme="dark"] .eqknob .top {
+  background: radial-gradient(135% 135% at 50% 38%, #343b45, #2a313a 72%, #232932 100%);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.1),
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 3px 5px rgba(0, 0, 0, 0.5);
+}
+.eq-side {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  align-items: flex-end;
+}
+.pillbtn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--bg);
+  /* Reset the native <button> chrome. Without this, a <button>.pillbtn inherits the UA default
+     `2px outset white` border — a hard 3D-beveled ring that read as the "weird harsh border" on
+     the update CTA. (A <div>.pillbtn like the EQ preset never showed it.) */
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  /* Same soft neumorphic raise as the transport buttons (.tbtn), which is the look we want. */
+  box-shadow: var(--out-sm), var(--bevel);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.tag {
+  font: 700 8.5px/1 var(--mono);
+  letter-spacing: 0.4px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--bg);
+  box-shadow: var(--in);
+  color: var(--ink-2);
+}
+.tag.hr {
+  color: var(--accent);
+}
+
+/* ---- transport ---- */
+.bar {
+  grid-area: bar;
+  background: linear-gradient(0deg, rgba(255, 255, 255, 0.3), transparent);
+  border-top: 1px solid var(--line);
+  display: grid;
+  /* Fluid 3-zone layout (shared by every skin; the Tauri min window is 940px so this must hold
+     from 940 up). Left (now-playing) flexes and ellipsises; center is floored at its controls'
+     width — `minmax(max-content, 1fr)` — so the transport buttons never overflow, yet it still
+     grows to lengthen the seek bar on wide windows; right (meter/volume/buttons) is `auto` so the
+     volume knob is never clipped. Replaces the old rigid `300px 1fr 360px`, which starved the
+     center and pushed the right cluster off-screen below ~1080px. */
+  grid-template-columns: minmax(0, 1fr) minmax(max-content, 1fr) auto;
+  align-items: center;
+  gap: clamp(12px, 1.6vw, 22px);
+  padding: 0 clamp(14px, 1.8vw, 24px);
+}
+.np {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  cursor: pointer;
+  border-radius: 14px;
+  padding: 6px;
+  margin: -6px;
+  transition: background 0.2s var(--ec);
+}
+.np:hover {
+  background: var(--hover);
+}
+.np .art {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  box-shadow: var(--out-sm);
+  overflow: hidden;
+  flex: 0 0 auto;
+  background: var(--art-bg);
+}
+.np .art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.np .tt {
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.np .ar {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.np .tags {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.center {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  align-items: center;
+  min-width: 0; /* let the seek bar inside shrink; the grid track is floored at controls width */
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.tbtn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: var(--out-sm), var(--bevel);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--ink-2);
+  transition:
+    box-shadow 0.14s var(--ec),
+    transform 0.14s var(--ec);
+}
+.tbtn:hover {
+  color: var(--ink);
+}
+.tbtn:active {
+  box-shadow: var(--in);
+  transform: scale(0.95);
+}
+.tbtn svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+.tbtn.sm {
+  width: 34px;
+  height: 34px;
+}
+.tbtn.sm svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tbtn.sm.on {
+  color: var(--accent);
+}
+.tbtn.play {
+  width: 52px;
+  height: 52px;
+  color: var(--accent-ink);
+  background: radial-gradient(circle at 38% 30%, var(--accent-2), var(--accent));
+  box-shadow:
+    5px 5px 11px var(--dark),
+    -5px -5px 11px var(--light),
+    inset 1px 1px 2px rgba(255, 255, 255, 0.35);
+}
+.tbtn.play:active {
+  box-shadow:
+    inset 3px 3px 7px rgba(0, 0, 0, 0.32),
+    inset -3px -3px 7px var(--accent-2);
+  transform: scale(0.96);
+}
+.tbtn.play svg {
+  width: 19px;
+  height: 19px;
+}
+.scrub {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.scrub .t {
+  font: 11px/1 var(--mono);
+  color: var(--ink-3);
+  width: 40px;
+}
+.scrub .t.r {
+  text-align: right;
+}
+.track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: #d7d4ca;
+  box-shadow: var(--in);
+  position: relative;
+  cursor: pointer;
+}
+/* Expand the vertical click/drag hit area beyond the slim 8px bar (transparent, visual
+   unchanged) so clicks just above/below still register precisely. */
+.track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -9px;
+  bottom: -9px;
+}
+/* Buffered (decoded-so-far) extent on a server stream — a faint accent tint behind the
+   bright played fill, so the seekable range is visible and an armed forward-seek's wait
+   reads clearly. Hidden for local / fully-decoded tracks (the variant only renders it
+   while the buffer trails playback). */
+.track .buffered {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.22);
+}
+.track .fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+}
+.track .knob {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow:
+    var(--out-xs),
+    var(--bevel),
+    0 0 0 2px rgba(var(--accent-rgb), 0.18);
+}
+.right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: flex-end;
+}
+/* Unified segmented LED level meter — ONE design across every theme (the standardized kit meter).
+   Accent-lit, NO glow; material comes entirely from chrome tokens (--bg / --in recess / --spec-rgb
+   off-colour) + the palette accent, so each skin re-tints it automatically. Rendered by the shared
+   <Meter> component; the single "meter" variant fills the transport meter slot for all presets. */
+.meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 11px;
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: var(--in);
+}
+.mbar {
+  width: 5px;
+  height: 15px;
+  border-radius: 2px;
+  background: rgba(var(--spec-rgb), 0.22);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.08);
+  transition: background 0.06s;
+}
+.mbar[data-lit="1"] {
+  background: var(--accent);
+}
+.mbar.pk[data-lit="1"] {
+  background: var(--accent-2, var(--accent));
+}
+.sig {
+  text-align: right;
+  font-family: var(--font);
+}
+.sig .rate {
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.sig .pure-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(var(--spec-rgb), 0.3);
+  flex: 0 0 auto;
+  transition: 0.2s var(--ec);
+}
+.sig .pure-dot.on {
+  background: var(--accent);
+}
+.sig .bp {
+  font-size: 8.5px;
+  letter-spacing: 1px;
+  color: rgba(var(--spec-rgb), 0.38);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: flex-end;
+  margin-top: 2px;
+  transition: color 0.15s;
+}
+.sig .bp .d {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(var(--spec-rgb), 0.3);
+  transition:
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.sig .bp.on {
+  color: var(--accent);
+}
+.sig .bp.on .d {
+  background: var(--accent);
+}
+/* Pillow volume dial — verbatim from concepts/kit-porcelain/kit.css (.knob-dial). Pure
+   neumorphism: NO background (the knob IS the surface colour; the dome is the box-shadow alone),
+   theme-aware inset highlights via var(--light) — never a gradient or hardcoded white. */
+.knob-dial {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  position: relative;
+  flex: 0 0 auto;
+  cursor: ns-resize;
+  touch-action: none;
+  box-shadow:
+    7px 7px 16px var(--dark),
+    -7px -7px 16px var(--light),
+    inset 0 1px 2px var(--light),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.05);
+}
+.knob-dial .ind {
+  position: absolute;
+  left: 50%;
+  margin-left: -2px;
+  top: 9px;
+  width: 4px;
+  height: 15px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform-origin: 50% 35px;
+  z-index: 2;
+  transition:
+    box-shadow 0.12s,
+    background 0.12s;
+}
+/* turning the dial illuminates the indicator */
+.knob-dial.live .ind {
+  background: var(--accent-2);
+}
+
+.empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 30px;
+  color: var(--ink-3);
+  font-size: 13px;
+  letter-spacing: 0.3px;
+}
+/* Progressive album paging notice — sits under the grid, deliberately quiet. */
+.loading-more {
+  text-align: center;
+  padding: 14px 30px 26px;
+  color: var(--ink-3);
+  font-size: 12px;
+  letter-spacing: 0.3px;
+}
+.empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  text-align: center;
+  padding: 40px;
+}
+.es-icon {
+  width: 74px;
+  height: 74px;
+  border-radius: 21px;
+  background: var(--bg);
+  box-shadow: var(--out), var(--bevel);
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+  margin-bottom: 4px;
+}
+.es-icon svg {
+  width: 32px;
+  height: 32px;
+}
+.es-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.es-sub {
+  font-size: 13px;
+  color: var(--ink-3);
+  max-width: 330px;
+  line-height: 1.55;
+}
+.empty-state .btn {
+  margin-top: 8px;
+}
+
+/* ── Offline view: storage settings card ──────────────────────────────────────
+   The OfflineView markup carried class names but had no styling, so the rows
+   rendered as raw run-together text ("Storage used0 B"). Style them as one
+   recessed settings card matching the Smart Playlist builder vocabulary. */
+.offline-settings {
+  background: var(--bg);
+  border-radius: 16px;
+  box-shadow: var(--out), var(--bevel);
+  padding: 6px 18px;
+  margin-bottom: 22px;
+}
+.offline-settings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 44px;
+}
+.offline-settings__label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.offline-settings__note {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+.offline-settings__val {
+  font-size: 13px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.offline-cap-input {
+  width: 76px;
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  background: var(--bg);
+  box-shadow: var(--in);
+  padding: 0 10px;
+  font: 13px var(--font);
+  color: var(--ink);
+  text-align: right;
+  outline: none;
+}
+.offline-cap-input::placeholder {
+  color: var(--ink-3);
+}
+.offline-usage-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg);
+  box-shadow: var(--in);
+  overflow: hidden;
+  margin: 0 0 6px;
+}
+.offline-usage-bar__fill {
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  transition: width 0.3s ease;
+}
+/* In the sidebar OFFLINE card the usage bar sits directly under the mono
+   "N B / N GiB" line; give it breathing room so it doesn't touch the text. */
+.offline-panel .offline-usage-bar {
+  margin-top: 8px;
+}
+
+/* ── Offline view: cached-track rows ── */
+.offline-trow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.offline-trow .tt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.offline-trow .du {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.offline-remove-btn {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: none;
+  background: var(--bg);
+  box-shadow: var(--out), var(--bevel);
+  color: var(--ink-3);
+  cursor: pointer;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  transition: color 0.15s ease;
+}
+.offline-remove-btn:hover {
+  color: var(--accent);
+}
+.offline-remove-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.controls.dim {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* scrolling marquee for long titles (only animates when it overflows) */
+.marquee {
+  overflow: hidden;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.marquee-inner {
+  display: inline-block;
+  white-space: nowrap;
+  will-change: transform;
+}
+.marquee-inner.scroll {
+  animation: mq var(--mqdur, 12s) ease-in-out infinite;
+}
+@keyframes mq {
+  0%,
+  10% {
+    transform: translateX(0);
+  }
+  48%,
+  60% {
+    transform: translateX(calc(-1 * var(--mqdist, 0px)));
+  }
+  98%,
+  100% {
+    transform: translateX(0);
+  }
+}
+/* hover variant: idle = soft right-edge fade, scrolls only when the card is hovered */
+.mq-hover .marquee-inner.scroll {
+  animation: none;
+}
+.mq-hover.mq-over {
+  -webkit-mask-image: linear-gradient(90deg, #000 84%, transparent);
+  mask-image: linear-gradient(90deg, #000 84%, transparent);
+}
+.card:hover .mq-hover .marquee-inner.scroll {
+  animation: mq var(--mqdur, 12s) ease-in-out infinite;
+}
+.card:hover .mq-hover.mq-over {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* dropdown menu — verbatim from kit-porcelain .menu/.mi (placement stays per-use inline,
+   since app menus open in different directions). */
+.menu {
+  position: absolute;
+  z-index: 80;
+  min-width: 150px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--bg2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-shadow: var(--out);
+}
+.menu .mi {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+  font: 600 11px/1.1 var(--font);
+  letter-spacing: 0.4px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.menu .mi:hover {
+  background: var(--bg);
+  box-shadow: var(--in);
+}
+.menu .mi.on {
+  color: var(--accent);
+}
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 79;
+}
+
+/* Up-Next queue drawer */
+.q-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+.queue {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 340px;
+  max-width: 80vw;
+  z-index: 91;
+  background: var(--bg2);
+  border-left: 1px solid var(--line);
+  box-shadow: -16px 0 50px rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  animation: qslide 0.28s var(--ec);
+}
+@keyframes qslide {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.queue-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  padding: 0 16px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+.queue-head b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.q-count {
+  font-size: 11px;
+  color: var(--ink-3);
+  flex: 1;
+}
+.q-clear {
+  font-size: 10.5px;
+  letter-spacing: 0.5px;
+  color: var(--ink-3);
+  cursor: pointer;
+  padding: 5px 9px;
+  border-radius: 7px;
+  transition: 0.15s;
+}
+.q-clear:hover {
+  color: var(--ink);
+  background: rgba(127, 127, 127, 0.12);
+}
+.q-close {
+  width: 30px;
+  height: 30px;
+}
+.q-close svg {
+  width: 14px;
+  height: 14px;
+}
+.queue-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+}
+.queue-list::-webkit-scrollbar {
+  width: 9px;
+}
+.queue-list::-webkit-scrollbar-thumb {
+  background: var(--dark);
+  border-radius: 9px;
+  border: 2px solid var(--bg2);
+}
+.qrow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.qrow:hover {
+  background: var(--hover);
+}
+.qrow:hover .qrm {
+  opacity: 1;
+}
+.qrow.playing {
+  background: var(--bg);
+  box-shadow: var(--in);
+}
+.qrow.dragging {
+  opacity: 0.4;
+}
+.qrow.drop-over {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.qart {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex: 0 0 auto;
+  background: var(--art-bg);
+  box-shadow: var(--lift-sm);
+}
+.qart img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.qmeta {
+  flex: 1;
+  min-width: 0;
+}
+.qtt {
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+.qrow.playing .qtt {
+  color: var(--accent);
+}
+.qar {
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.qrm {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+  opacity: 0;
+  flex: 0 0 auto;
+  border-radius: 6px;
+  transition: 0.15s;
+}
+.qrm svg {
+  width: 13px;
+  height: 13px;
+}
+.qrm:hover {
+  color: var(--ink);
+  background: rgba(127, 127, 127, 0.12);
+}
+[data-theme="dark"] .qart {
+  background: #2f3137;
+}
+
+/* Compact mini-player bar */
+.capp {
+  height: 100vh;
+  width: 100vw;
+  position: relative;
+}
+.mini-rounded {
+  border-radius: 16px;
+  overflow: hidden;
+}
+.mini-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 11px var(--font);
+  letter-spacing: 0.5px;
+  color: var(--ink-3);
+  background: var(--bg);
+  pointer-events: none;
+}
+.cbar {
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 13px 16px;
+  background: var(--bg);
+  color: var(--ink);
+  overflow: hidden;
+}
+.cart {
+  width: 58px;
+  height: 58px;
+  border-radius: 11px;
+  overflow: hidden;
+  flex: 0 0 auto;
+  box-shadow: var(--lift-sm);
+  background: var(--art-bg);
+}
+.cart img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cmid {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ctt {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.car {
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ctrack {
+  height: 5px;
+  border-radius: 999px;
+  background: #d7d4ca;
+  box-shadow: var(--in);
+  position: relative;
+  cursor: pointer;
+}
+.ctrack .cfill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+}
+.ctrack .cknob {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: var(--out-xs), var(--bevel);
+}
+.cctrls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.cctrls .tbtn {
+  width: 30px;
+  height: 30px;
+}
+.cctrls .tbtn svg {
+  width: 12px;
+  height: 12px;
+}
+.cctrls .tbtn.play {
+  width: 38px;
+  height: 38px;
+}
+.cctrls .tbtn.play svg {
+  width: 15px;
+  height: 15px;
+}
+.cexp {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+}
+.cexp svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+[data-theme="dark"] .cart {
+  background: #2f3137;
+}
+[data-theme="dark"] .ctrack {
+  background: #1d1f23;
+}
+
+/* ---- Right-click context menu ---- */
+.ctxmenu {
+  position: fixed;
+  z-index: 9000;
+  min-width: 184px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--bg2);
+  box-shadow: var(--lift), var(--bevel);
+  border: 1px solid var(--line);
+  animation: ctx-in 0.09s var(--ec);
+  user-select: none;
+}
+@keyframes ctx-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ctx-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: 500 13px/1.2 var(--font);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background 0.1s var(--ec);
+}
+.ctx-item:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.ctx-item.danger {
+  color: var(--r);
+}
+.ctx-item.danger:hover {
+  background: var(--r);
+  color: #fff;
+}
+.ctx-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: transparent;
+  color: var(--ink-3);
+}
+.ctx-sep {
+  height: 1px;
+  margin: 5px 8px;
+  background: var(--line);
+}
+
+/* ============================================================
+   STUDIO context-menu overrides — matte device panel, not
+   Porcelain neumorphic. Matches the .ctx rules in the concept.
+   ============================================================ */
+[data-skin="studio"] .ctxmenu {
+  background: #f3f1ec;
+  min-width: 194px;
+  border-radius: 13px;
+  border: none;
+  box-shadow:
+    0 20px 44px -16px rgba(62, 58, 50, 0.5),
+    0 2px 4px rgba(62, 58, 50, 0.16),
+    0 14px 24px -12px rgba(62, 58, 50, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+[data-skin="studio"] .ctx-item {
+  color: var(--ink);
+  background: transparent;
+  border-radius: 9px;
+  padding: 11px 13px;
+  font: 10px/1 var(--mono);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+[data-skin="studio"] .ctx-item:hover {
+  background: radial-gradient(135% 165% at 50% 28%, var(--accent-2), var(--accent) 82%);
+  color: #fff;
+}
+[data-skin="studio"] .ctx-item.danger {
+  color: #c0563a;
+}
+[data-skin="studio"] .ctx-item.danger:hover {
+  background: #c0563a;
+  color: #fff;
+}
+[data-skin="studio"] .ctx-sep {
+  background: rgba(62, 58, 50, 0.1);
+}
+/* dark variant — warm-dark matte face, dim white edge */
+[data-skin="studio"][data-theme="dark"] .ctxmenu {
+  background: var(--bg2);
+  box-shadow:
+    0 20px 44px -16px rgba(0, 0, 0, 0.65),
+    0 2px 6px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+[data-skin="studio"][data-theme="dark"] .ctx-sep {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+/* ============================================================
+   SMART PLAYLISTS
+   ============================================================ */
+
+/* View wrapper */
+.sp-view {
+  gap: 0;
+}
+.sp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  flex: 0 0 auto;
+}
+.sp-header .lib-head {
+  margin-bottom: 0;
+}
+.sp-new-btn {
+  margin-top: 0;
+}
+
+/* Playlist list */
+.sp-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+/* Playlist item card */
+.sp-item {
+  display: flex;
+  align-items: center;
+  background: var(--bg);
+  border-radius: 12px;
+  box-shadow: var(--out-sm), var(--bevel);
+  overflow: hidden;
+  transition: box-shadow 0.18s var(--ec);
+}
+.sp-item:hover {
+  box-shadow: var(--lift-sm);
+}
+.sp-item__main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 11px 14px;
+  cursor: pointer;
+  min-width: 0;
+}
+.sp-item__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: var(--in);
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+.sp-item__icon svg {
+  width: 16px;
+  height: 16px;
+}
+.sp-item__info {
+  flex: 1;
+  min-width: 0;
+}
+.sp-item__name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-item__meta {
+  font-size: 10.5px;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  margin-top: 2px;
+}
+.sp-item__error {
+  font-size: 10.5px;
+  color: var(--r);
+  margin-top: 3px;
+}
+.sp-item__spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--dark);
+  border-top-color: var(--accent);
+  animation: sp-spin 0.7s linear infinite;
+  flex: 0 0 auto;
+}
+@keyframes sp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.sp-item__actions {
+  display: flex;
+  gap: 2px;
+  padding: 0 10px 0 0;
+}
+
+/* Icon-only action button inside item */
+.sp-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: transparent;
+  border: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--ink-3);
+  transition:
+    color 0.15s,
+    background 0.15s;
+}
+.sp-icon-btn:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.sp-icon-btn--danger:hover {
+  color: var(--r);
+}
+.sp-icon-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Danger btn variant */
+.btn--danger {
+  background: var(--r);
+  color: #fff;
+}
+
+/* Confirm delete overlay */
+.sp-confirm-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.28);
+  display: grid;
+  place-items: center;
+  z-index: 50;
+  border-radius: inherit;
+}
+.sp-confirm-card {
+  background: var(--bg);
+  border-radius: 14px;
+  box-shadow: var(--lift);
+  padding: 22px 24px;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.sp-confirm-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.sp-confirm-sub {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.sp-confirm-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+/* ---- Builder ---- */
+.sp-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow-y: auto;
+}
+.sp-builder-section {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sp-builder-section:last-child {
+  border-bottom: none;
+}
+.sp-builder-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sp-label {
+  font-size: 9px;
+  letter-spacing: 1.8px;
+  color: var(--ink-3);
+  font-weight: 700;
+  display: block;
+  margin-bottom: 8px;
+}
+.sp-builder-row .sp-label {
+  margin-bottom: 0;
+  flex: 0 0 auto;
+  min-width: 64px;
+}
+.sp-label-suffix {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+/* Name input */
+.sp-name-input {
+  width: 100%;
+  height: 36px;
+  border-radius: 10px;
+  border: none;
+  background: var(--bg);
+  box-shadow: var(--in);
+  padding: 0 14px;
+  font: 600 14px var(--font);
+  color: var(--ink);
+  outline: none;
+}
+.sp-name-input::placeholder {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+/* Rule rows */
+.sp-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sp-rule-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Select */
+.sp-select {
+  height: 32px;
+  border-radius: 8px;
+  border: none;
+  background: var(--bg);
+  box-shadow: var(--in);
+  padding: 0 10px;
+  font: 12px var(--font);
+  color: var(--ink);
+  outline: none;
+  cursor: pointer;
+  appearance: auto;
+}
+
+/* Inline text/number inputs */
+.sp-input {
+  height: 32px;
+  border-radius: 8px;
+  border: none;
+  background: var(--bg);
+  box-shadow: var(--in);
+  padding: 0 10px;
+  font: 12px var(--font);
+  color: var(--ink);
+  outline: none;
+  min-width: 0;
+  flex: 1;
+}
+.sp-input--number {
+  width: 80px;
+  flex: 0 0 auto;
+}
+.sp-input::placeholder {
+  color: var(--ink-3);
+}
+
+.sp-rule-to {
+  font-size: 13px;
+  color: var(--ink-3);
+  flex: 0 0 auto;
+}
+.sp-rule-boolean-label {
+  font-size: 11px;
+  color: var(--ink-3);
+  font-style: italic;
+}
+
+/* Remove rule button */
+.sp-remove-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--ink-3);
+  transition:
+    color 0.15s,
+    background 0.15s;
+  flex: 0 0 auto;
+}
+.sp-remove-btn:hover {
+  color: var(--r);
+  background: var(--hover);
+}
+
+/* Add rule button */
+.sp-add-rule-btn {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: none;
+  background: var(--bg);
+  box-shadow: var(--out-xs), var(--bevel);
+  font: 600 11px var(--font);
+  color: var(--ink-2);
+  cursor: pointer;
+  align-self: flex-start;
+  transition: color 0.15s;
+  margin-top: 2px;
+}
+.sp-add-rule-btn:hover {
+  color: var(--accent);
+}
+
+/* Segmented control inside builder */
+.sp-seg {
+  display: flex;
+  background: var(--bg);
+  border-radius: 999px;
+  box-shadow: var(--in);
+  padding: 3px;
+}
+
+/* Preview */
+.sp-preview-btn {
+  height: 32px;
+  font-size: 11px;
+}
+.sp-preview-count {
+  font: 600 12px var(--mono);
+  color: var(--accent);
+}
+
+/* Builder footer */
+.sp-builder-footer {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding-top: 16px;
+}
+.sp-builder-footer .btn {
+  margin-top: 0;
+}
+
+/* ============================================================
+   LYRICS PANEL — synced + plain-text lyrics drawer
+   ============================================================ */
+
+.lyrics-panel {
+  /* Reuses the queue drawer layout — same positioning, just wider to fit verse lines. */
+  min-width: 300px;
+  max-width: 420px;
+}
+
+.lyrics-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.lyrics-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.lyrics-scroll::-webkit-scrollbar-thumb {
+  background: var(--dark);
+  border-radius: 6px;
+}
+
+.lyrics-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--ink-3);
+  padding: 24px;
+  text-align: center;
+}
+
+.lyrics-loading {
+  /* Spinner is inline in the empty slot */
+  gap: 12px;
+}
+
+.lyrics-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 20px;
+}
+
+.lyrics-line {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink-3);
+  line-height: 1.65;
+  padding: 4px 0;
+  transition:
+    color 0.25s var(--ec),
+    transform 0.25s var(--ec);
+  cursor: default;
+  white-space: pre-wrap;
+}
+
+.lyrics-line.active {
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 16px;
+  transform: scale(1.02);
+  transform-origin: left center;
+}
+
+[data-theme="dark"] .lyrics-line.active {
+  color: var(--accent);
+}
+
+.lyrics-plain {
+  font: 400 14px/1.75 var(--font);
+  color: var(--ink-2);
+  padding: 8px 20px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ============================================================
+   SLEEP TIMER — pill + dropdown
+   ============================================================ */
+
+.sleep-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px 0 7px;
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: var(--in);
+  font: 700 10px var(--mono);
+  letter-spacing: 0.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.sleep-pill__icon {
+  width: 12px;
+  height: 12px;
+  color: var(--ink-3);
+  flex: 0 0 auto;
+}
+
+.sleep-pill__label {
+  min-width: 28px;
+  text-align: center;
+}
+
+.sleep-pill__cancel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 2px;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--ink-3);
+  flex: 0 0 auto;
+}
+.sleep-pill__cancel svg {
+  width: 10px;
+  height: 10px;
+}
+.sleep-pill__cancel:hover {
+  color: var(--r);
+}
+
+.sleep-menu {
+  bottom: calc(100% + 10px);
+  right: 0;
+  min-width: 160px;
+}
+
+.sleep-menu__head {
+  font: 700 9px var(--mono);
+  letter-spacing: 1.5px;
+  color: var(--ink-3);
+  padding: 10px 14px 6px;
+  pointer-events: none;
+}
+
+.sleep-menu__cancel {
+  color: var(--r) !important;
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+}
+
+/* ============================================================
+   ACCESSIBILITY — WCAG AA pass (issue #26)
+   ============================================================ */
+
+/* ---- Focus-visible ring ----
+   Tasteful 2px accent ring on :focus-visible for all interactive elements.
+   Uses :focus-visible so mouse users never see the ring (only keyboard/AT users do).
+   The offset keeps the ring outside the neumorphic shadow so it remains visible
+   against both the light (Porcelain) and dark (Graphite) surfaces.
+   ------------------------------------------------------------ */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* Elements that are already circular / pill-shaped look better with a matching radius */
+.tbtn:focus-visible,
+.tbtn.play:focus-visible,
+.knob-dial:focus-visible,
+.acc-sw:focus-visible,
+.pillbtn:focus-visible,
+.pro-toggle:focus-visible,
+.icon-btn:focus-visible,
+.sp-icon-btn:focus-visible,
+.q-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+
+/* Nav items have a 13px border-radius */
+.nav-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 13px;
+}
+
+/* Segmented control options */
+.srcseg b:focus-visible,
+.viewseg b:focus-visible,
+.skinseg b:focus-visible,
+.seg b:focus-visible,
+.seg-btn:focus-visible,
+.sp-seg b:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+/* Cards / rows — keep a subtle ring that doesn't disrupt layout */
+.card:focus-visible,
+.trow:focus-visible,
+.qrow:focus-visible,
+.sp-item__main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 10px;
+}
+
+/* Context-menu items already use <button> so browser default outline is set; override to match */
+.ctx-item:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+/* Inputs — inset ring so the recessed well shape is preserved */
+.sp-name-input:focus-visible,
+.sp-select:focus-visible,
+.sp-input:focus-visible,
+.offline-cap-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- Reduced motion ----
+   Disable non-essential animations for users who prefer reduced motion.
+   Essential playback-feedback animations (eqglyph bars, update-spinner)
+   are kept as a minimal single-frame static state so they still convey state.
+   ------------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  /* Global — stop all transitions and animations unless overridden below */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  /* View fade-in — remove the translateY + opacity entrance */
+  .view {
+    animation: none;
+  }
+
+  /* Queue drawer slide */
+  .queue {
+    animation: none;
+  }
+
+  /* Context menu pop-in */
+  .ctxmenu {
+    animation: none;
+  }
+
+  /* Marquee title scroll */
+  .marquee-inner.scroll {
+    animation: none;
+  }
+
+  /* Album card lift on hover — skip transform, keep hover bg for discoverability */
+  .card:hover .cover {
+    transform: none;
+  }
+
+  /* EQ glyph bars — freeze at mid-height (static, still shows play state via colour) */
+  .eqglyph i {
+    animation: none;
+    height: 5px;
+  }
+
+  /* Update / smart-playlist spinners — freeze */
+  .update-spinner,
+  .sp-item__spinner {
+    animation: none;
+  }
+}
+
+/* ── Server connection panel (Navidrome / OpenSubsonic) ──────────────────────
+   Token-driven so it follows the active skin, accent and light/dark theme. The
+   overlay carries its own data-skin/theme/accent (it renders outside .app), so
+   the token overrides resolve here too. */
+.connect-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.42);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.connect-card {
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 24px;
+  border-radius: 14px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  box-shadow: var(--lift);
+  font-family: var(--font);
+  color: var(--ink);
+}
+.connect-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.connect-brand {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  color: var(--ink);
+}
+.connect-close {
+  cursor: pointer;
+  color: var(--ink-3);
+  font-size: 13px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition:
+    color 0.15s var(--ec),
+    background 0.15s var(--ec);
+}
+.connect-close:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.connect-sub {
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--ink-3);
+  margin-top: -6px;
+}
+.connect-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 8px;
+  letter-spacing: 1.5px;
+  color: var(--ink-2);
+}
+.connect-field input {
+  font: 13px var(--font);
+  letter-spacing: 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: var(--in);
+  transition:
+    box-shadow 0.15s var(--ec),
+    border-color 0.15s var(--ec);
+}
+.connect-field input::placeholder {
+  color: var(--ink-3);
+}
+.connect-field input:focus {
+  outline: none;
+  border-color: rgba(var(--accent-rgb), 0.6);
+  box-shadow:
+    var(--in),
+    0 0 0 2px rgba(var(--accent-rgb), 0.22);
+}
+.connect-btn {
+  margin-top: 6px;
+  padding: 10px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+  color: var(--accent-ink);
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  font-size: 11px;
+  box-shadow: var(--out-sm);
+  transition: filter 0.15s var(--ec);
+}
+.connect-btn:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+.connect-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.connect-err {
+  font: 11px var(--mono);
+  color: var(--r);
+}
+.connect-back {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--ink-2);
+  cursor: pointer;
+  text-align: center;
+}
+.connect-back:hover {
+  color: var(--ink);
+}
+
+/* ── EKO Pro license modal (opened from EKO ▸ Enter License Key…) ─────────────
+   Token-driven; carries its own data-skin/theme/accent (renders outside .app). */
+.lic-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.42);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.lic-card {
+  width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px 26px;
+  border-radius: 16px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  box-shadow: var(--lift);
+  font-family: var(--font);
+  color: var(--ink);
+}
+.lic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lic-brand {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  color: var(--ink);
+}
+.lic-brand span {
+  font: 700 9px/1 var(--mono);
+  letter-spacing: 2px;
+  color: var(--accent);
+  padding: 3px 6px;
+  margin-left: 4px;
+  border-radius: 5px;
+  background: rgba(var(--accent-rgb), 0.16);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.5);
+  vertical-align: 2px;
+}
+.lic-close {
+  cursor: pointer;
+  color: var(--ink-3);
+  font-size: 13px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition:
+    color 0.15s var(--ec),
+    background 0.15s var(--ec);
+}
+.lic-close:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.lic-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.lic-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 12px/1 var(--mono);
+  letter-spacing: 1px;
+  color: var(--accent);
+}
+.lic-status svg {
+  width: 16px;
+  height: 16px;
+}
+.lic-input {
+  font: 13px var(--font);
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: var(--in);
+  transition:
+    box-shadow 0.15s var(--ec),
+    border-color 0.15s var(--ec);
+}
+.lic-input::placeholder {
+  color: var(--ink-3);
+}
+.lic-input:focus {
+  outline: none;
+  border-color: rgba(var(--accent-rgb), 0.6);
+  box-shadow:
+    var(--in),
+    0 0 0 2px rgba(var(--accent-rgb), 0.22);
+}
+.lic-error {
+  font: 11px var(--mono);
+  color: var(--r);
+}
+.lic-actions {
+  display: flex;
+  gap: 10px;
+}
+.lic-btn {
+  flex: 1;
+  padding: 10px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 700;
+  letter-spacing: 1px;
+  font-size: 11px;
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+  color: var(--accent-ink);
+  box-shadow: var(--out-sm);
+  transition: filter 0.15s var(--ec);
+}
+.lic-btn:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+.lic-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.lic-btn--ghost {
+  background: var(--bg);
+  color: var(--ink-2);
+  box-shadow: var(--out-xs);
+}
+.lic-btn--ghost:hover:not(:disabled) {
+  color: var(--ink);
+  filter: none;
+}
+.lic-link {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 11px;
+  color: var(--ink-3);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.lic-link:hover {
+  color: var(--ink-2);
+}
