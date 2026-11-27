@@ -175,6 +175,19 @@ pub fn engine_bands(engine: tauri::State<Engine>) -> Vec<f32> {
     engine.bands()
 }
 
+/// Loudness (LUFS), true/sample peaks, correlation, goniometer points and the 3-band
+/// waveform columns newer than `since`.
+#[tauri::command]
+pub fn engine_meters(engine: tauri::State<Engine>, since: u64) -> eko_core::meters::MeterFrame {
+    engine.meters(since)
+}
+
+/// Set the Advanced (parametric) EQ bands (used when the EQ mode is `advanced`).
+#[tauri::command]
+pub fn engine_set_advanced_eq(engine: tauri::State<Engine>, params: eko_core::peq::PeqParams) {
+    engine.set_advanced_eq(params);
+}
+
 /// The calibrated analyzer feed: dBFS per band (see `Engine::spectrum_db`).
 #[tauri::command]
 pub fn engine_spectrum(engine: tauri::State<Engine>) -> Vec<f32> {

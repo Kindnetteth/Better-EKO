@@ -1,5 +1,6 @@
 import { usePlayerStore } from "./usePlayerStore";
 import type { EqMode, ParamBand } from "./usePlayerStore";
+import type { PeqParams } from "../audio/nativeEngine";
 import { useUiStore } from "./useUiStore";
 import { withQids } from "./queueItems";
 import { useSettingsStore } from "./useSettingsStore";
@@ -17,6 +18,7 @@ interface Persisted {
   presetName: string | null;
   // Parametric EQ (Pro feature)
   eqMode?: EqMode;
+  peq?: PeqParams;
   paramEqEnabled?: boolean;
   paramEqPreamp?: number;
   paramEqBands?: ParamBand[];
@@ -54,6 +56,7 @@ export function saveState() {
     gains: ps.gains,
     presetName: ps.presetName,
     eqMode: ps.eqMode,
+    peq: ps.peq,
     paramEqEnabled: ps.paramEqEnabled,
     paramEqPreamp: ps.paramEqPreamp,
     paramEqBands: ps.paramEqBands,
@@ -97,7 +100,10 @@ export async function restoreState() {
   // setPreamp/setAllGains mark the EQ "Custom"; restore the real preset name last.
   usePlayerStore.setState({ presetName: data.presetName ?? null });
   // Restore parametric EQ (Pro feature). Defaults are safe values if absent.
-  if (data.eqMode) ps.setEqMode(data.eqMode);
+  if (data.peq && Array.isArray(data.peq.bands)) ps.setPeq(data.peq);
+  // "parametric" is the Pro engine's mode; a free build can't run it.
+  if (data.eqMode && (data.eqMode !== "parametric" || import.meta.env.VITE_PRO))
+    ps.setEqMode(data.eqMode);
   if (data.paramEqEnabled !== undefined) ps.setParamEqEnabled(data.paramEqEnabled);
   if (typeof data.paramEqPreamp === "number") ps.setParamEqPreamp(data.paramEqPreamp);
   if (Array.isArray(data.paramEqBands)) ps.setParamEqBands(data.paramEqBands);

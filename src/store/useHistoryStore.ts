@@ -16,7 +16,15 @@ export interface HistoryEntry {
   /** Epoch ms when playback of this event started. */
   playedAt: number;
   track: Track;
+  /** Consecutive plays folded into this entry (repeat / replaying the same track). */
+  plays?: number;
 }
+
+/** Same song: same file, or same server track. */
+const sameTrack = (a: Track, b: Track) =>
+  a.subsonicId || b.subsonicId
+    ? a.subsonicId === b.subsonicId && (a.server ?? "") === (b.server ?? "")
+    : a.path === b.path;
 
 const KEY = "eko.history.v1";
 /** Keep the newest N events. ~500 bytes each → well under localStorage limits. */
@@ -75,6 +83,14 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
   missing: new Set(),
 
   record: (track) => {
+    const [top, ...rest] = get().entries;
+    // Back-to-back plays of the same track fold into one entry (newest time, ×N).
+    if (top && sameTrack(top.track, track)) {
+      const entries = [{ ...top, playedAt: Date.now(), plays: (top.plays ?? 1) + 1 }, ...rest];
+      set({ entries });
+      save(entries);
+      return;
+    }
     const entry: HistoryEntry = {
       id: `h${Date.now().toString(36)}${(++nextId).toString(36)}`,
       playedAt: Date.now(),

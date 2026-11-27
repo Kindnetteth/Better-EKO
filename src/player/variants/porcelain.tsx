@@ -7,7 +7,7 @@ import type React from "react";
  * VariantDefinitions are assembled in src/skin/registerVariants.ts (keeps Fast-Refresh clean).
  */
 import { formatTime } from "../../lib/format";
-import { SpectrumAnalyzer } from "../SpectrumAnalyzer";
+import { Visualizer } from "../meters/Visualizer";
 import { useEq } from "../../hooks/useEq";
 import { useVolume } from "../../hooks/useVolume";
 import { useScrub } from "../../hooks/useScrub";
@@ -216,11 +216,7 @@ export function PorcelainTransport() {
 }
 
 export function PorcelainSpectrum() {
-  return (
-    <div className="deck-spec analyzer">
-      <SpectrumAnalyzer />
-    </div>
-  );
+  return <Visualizer />;
 }
 
 export function PorcelainEq() {

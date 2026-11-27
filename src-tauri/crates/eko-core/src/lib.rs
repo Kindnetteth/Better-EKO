@@ -6,6 +6,8 @@ pub mod coreaudio;
 pub mod engine;
 pub mod eq_presets;
 pub mod metadata;
+pub mod meters;
+pub mod peq;
 pub mod player;
 #[cfg(feature = "pro")]
 pub mod pro;

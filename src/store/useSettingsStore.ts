@@ -17,8 +17,16 @@ export type OpenBehavior = "play" | "queue";
 export type SpectrumColors = "mono" | "split";
 /** Display tilt in dB/octave around 1 kHz (0 = flat/raw, 3 = pink-flat, 4.5 = pro default). */
 export type SpectrumSlope = 0 | 3 | 4.5;
+export type VisualizerMode = "spectrum" | "spectrogram" | "waveform" | "loudness" | "stereo";
+export type SpectrumStyle = "bars" | "line";
+/** Common delivery targets, LUFS integrated. */
+export type LoudnessTarget = -9 | -14 | -16 | -23;
 
 interface Persisted {
+  visualizer: VisualizerMode;
+  spectrumStyle: SpectrumStyle;
+  waveformLines: boolean;
+  loudnessTarget: LoudnessTarget;
   spectrumColors: SpectrumColors;
   spectrumSlope: SpectrumSlope;
   spectrumPeaks: boolean;
@@ -30,7 +38,13 @@ interface Persisted {
 
 const KEY = "eko.settings.v1";
 
+const VIS: VisualizerMode[] = ["spectrum", "spectrogram", "waveform", "loudness", "stereo"];
+
 const DEFAULTS: Persisted = {
+  visualizer: "spectrum",
+  spectrumStyle: "bars",
+  waveformLines: true,
+  loudnessTarget: -14,
   spectrumColors: "mono",
   spectrumSlope: 3,
   spectrumPeaks: true,
@@ -45,6 +59,14 @@ function load(): Persisted {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Persisted> | null;
     if (!raw || typeof raw !== "object") return { ...DEFAULTS };
     return {
+      visualizer: VIS.includes(raw.visualizer as VisualizerMode)
+        ? (raw.visualizer as VisualizerMode)
+        : "spectrum",
+      spectrumStyle: raw.spectrumStyle === "line" ? "line" : "bars",
+      waveformLines: raw.waveformLines !== false,
+      loudnessTarget: [-9, -14, -16, -23].includes(raw.loudnessTarget as number)
+        ? (raw.loudnessTarget as LoudnessTarget)
+        : -14,
       spectrumColors: raw.spectrumColors === "split" ? "split" : "mono",
       spectrumSlope: raw.spectrumSlope === 0 || raw.spectrumSlope === 4.5 ? raw.spectrumSlope : 3,
       spectrumPeaks: raw.spectrumPeaks !== false,
@@ -78,6 +100,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ [key]: value } as Pick<Persisted, typeof key>);
     const s = get();
     const data: Persisted = {
+      visualizer: s.visualizer,
+      spectrumStyle: s.spectrumStyle,
+      waveformLines: s.waveformLines,
+      loudnessTarget: s.loudnessTarget,
       spectrumColors: s.spectrumColors,
       spectrumSlope: s.spectrumSlope,
       spectrumPeaks: s.spectrumPeaks,

@@ -88,11 +88,18 @@ describe("listening history", () => {
     expect(useHistoryStore.getState().entries).toHaveLength(0);
   });
 
-  it("records an explicit replay of the same track as a new event", async () => {
-    usePlayerStore.getState().setQueue([track("one")], false);
+  it("folds back-to-back replays of the same track into one entry", async () => {
+    usePlayerStore.getState().setQueue([track("one"), track("two")], false);
     await usePlayerStore.getState().playAt(0);
     await usePlayerStore.getState().playAt(0);
-    expect(useHistoryStore.getState().entries).toHaveLength(2);
+    let e = useHistoryStore.getState().entries;
+    expect(e).toHaveLength(1);
+    expect(e[0].plays).toBe(2);
+    // After something else, the same track is a new listen again.
+    await usePlayerStore.getState().playAt(1);
+    await usePlayerStore.getState().playAt(0);
+    e = useHistoryStore.getState().entries;
+    expect(e.map((x) => x.track.title)).toEqual(["one", "two", "one"]);
   });
 
   it("records a repeat-one loop back to the start", () => {
@@ -101,7 +108,9 @@ describe("listening history", () => {
     applyPoll({ status: status(1_000), player: playing(a.qid!) });
     applyPoll({ status: status(99_500), player: playing(a.qid!) });
     applyPoll({ status: status(200), player: playing(a.qid!) });
-    expect(useHistoryStore.getState().entries).toHaveLength(2);
+    const e = useHistoryStore.getState().entries;
+    expect(e).toHaveLength(1);
+    expect(e[0].plays).toBe(2);
   });
 
   it("stores no queue slot id, so a replay gets a fresh one", async () => {

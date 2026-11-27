@@ -10,6 +10,7 @@ import { useTransport } from "../hooks/useTransport";
 import { usePlayerStore } from "../store/usePlayerStore";
 import type { Track } from "../types";
 import { formatTime } from "../lib/format";
+import { AdvancedEq } from "./AdvancedEq";
 
 /**
  * Now Playing: artwork + track info + signal path, the spectrum analyzer, then the EQ. The
@@ -39,6 +40,7 @@ export function DeckShell() {
   const eq = useEq();
   const eqMode = usePlayerStore((s) => s.eqMode);
   const eqEnabled = usePlayerStore((s) => s.eqEnabled);
+  const peqOn = usePlayerStore((s) => s.peq.enabled);
   const queueLen = usePlayerStore((s) => s.tracks.length);
   const index = usePlayerStore((s) => s.currentIndex);
   const { isPlaying } = useTransport();
@@ -104,6 +106,39 @@ export function DeckShell() {
           renders null in the free build, and eqMode stays "graphic", so the free deck is unchanged;
           in Pro every theme gets the same graphic↔parametric EQ as Studio (feature parity). */}
       <ParametricEqPanel />
+      <div className="eq-head">
+        <span className="eq-title">EQUALIZER</span>
+        <div className="set-seg" role="radiogroup" aria-label="EQ mode">
+          {(
+            [
+              ["graphic", "Simple"],
+              ["advanced", "Advanced"],
+            ] as const
+          ).map(([m, l]) => (
+            <button
+              key={m}
+              role="radio"
+              aria-checked={eqMode === m}
+              className={`seg-btn${eqMode === m ? " on" : ""}`}
+              onClick={() => usePlayerStore.getState().setEqMode(m)}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        {eqMode === "advanced" && (
+          <button
+            className={`eq-power${peqOn ? " on" : ""}`}
+            onClick={() => {
+              const p = usePlayerStore.getState().peq;
+              usePlayerStore.getState().setPeq({ ...p, enabled: !p.enabled });
+            }}
+          >
+            EQ {peqOn ? "ON" : "OFF"}
+          </button>
+        )}
+      </div>
+      {eqMode === "advanced" && <AdvancedEq />}
       {eqMode === "graphic" && (
         <div className={`deck-eq${eqEnabled ? "" : " off"}`}>
           <div className="eq-scale" aria-hidden="true">

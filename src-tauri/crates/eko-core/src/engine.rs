@@ -224,10 +224,16 @@ const MAX_CH: usize = 8;
 /// Maximum number of biquad stages in the unified band_state array. When Pro is
 /// disabled this is 10 (graphic EQ). When Pro is enabled it grows to MAX_PARAM_BANDS
 /// to also serve the parametric EQ cascade — the same array serves both paths.
+/// Advanced EQ needs up to `MAX_PEQ_STAGES` (8 bands × 4 sections).
 #[cfg(not(feature = "pro"))]
-const MAX_BAND_STATE: usize = 10;
+const MAX_BAND_STATE: usize = crate::peq::MAX_PEQ_STAGES;
 #[cfg(feature = "pro")]
-const MAX_BAND_STATE: usize = crate::pro::param_eq::MAX_PARAM_BANDS;
+const MAX_BAND_STATE: usize =
+    if crate::pro::param_eq::MAX_PARAM_BANDS > crate::peq::MAX_PEQ_STAGES {
+        crate::pro::param_eq::MAX_PARAM_BANDS
+    } else {
+        crate::peq::MAX_PEQ_STAGES
+    };
 
 /// Snapshot of the EQ parameters written by `engine_set_eq` and read by the cpal
 /// callback. Cloned in full each time the callback enters the DSP path.
@@ -276,6 +282,8 @@ pub enum EqMode {
     /// N-band parametric EQ (Pro feature).
     #[cfg(feature = "pro")]
     Parametric,
+    /// Free 8-band parametric "Advanced" EQ (`crate::peq`).
+    Advanced,
 }
 
 // ── Lock-free DSP parameter handoff ───────────────────────────────────────────
@@ -303,6 +311,8 @@ struct DspSnapshot {
     /// Parametric EQ parameters (Pro). Only populated when `feature = "pro"`.
     #[cfg(feature = "pro")]
     parametric: crate::pro::param_eq::ParamEqParams,
+    /// Advanced (parametric) EQ — free.
+    advanced: crate::peq::PeqParams,
 }
 
 impl DspSnapshot {
@@ -313,6 +323,7 @@ impl DspSnapshot {
             EqMode::Graphic => self.graphic.active(),
             #[cfg(feature = "pro")]
             EqMode::Parametric => self.parametric.active(),
+            EqMode::Advanced => self.advanced.active(),
         }
     }
 }
@@ -463,6 +474,10 @@ struct Shared {
     bands: Mutex<Vec<f32>>,
     /// Calibrated spectrum, dBFS per band (see `analyze`).
     spectrum: Mutex<Vec<f32>>,
+    /// What the callback actually output (post-EQ/ReplayGain, pre-volume). Lock-free.
+    tap: crate::meters::Tap,
+    /// Latest loudness / peak / correlation / waveform-column state.
+    meters: Mutex<crate::meters::Published>,
     samples: Mutex<Vec<f32>>,
     /// Lock-free DSP parameter handoff.
     dsp_input: Mutex<triple_buffer::Input<DspSnapshot>>,
@@ -521,6 +536,7 @@ struct Settings {
     eq: EqParams,
     #[cfg(feature = "pro")]
     param_eq: crate::pro::param_eq::ParamEqParams,
+    advanced: crate::peq::PeqParams,
     eq_mode: EqMode,
     /// Output gain from the volume dial, already squared.
     vol_gain: f32,
@@ -532,6 +548,7 @@ impl Default for Settings {
             eq: EqParams::default(),
             #[cfg(feature = "pro")]
             param_eq: crate::pro::param_eq::ParamEqParams::default(),
+            advanced: crate::peq::PeqParams::default(),
             eq_mode: EqMode::default(),
             vol_gain: 1.0,
         }
@@ -546,6 +563,7 @@ impl Settings {
             graphic: self.eq.clone(),
             #[cfg(feature = "pro")]
             parametric: self.param_eq.clone(),
+            advanced: self.advanced.clone(),
         }
     }
 }
@@ -772,7 +790,30 @@ fn hann() -> &'static [f32] {
 /// * Two feeds are produced from the same FFT: a 96-band dBFS spectrum (20 Hz–20 kHz) for
 ///   the analyzer, and the legacy 32-band 0..1 feed for meters/visualizers, now with real
 ///   log spacing plus a 3 dB/octave tilt (pivot 1 kHz) mapped over a 72 dB range.
-fn analyze(shared: &Shared, fft: &StdArc<dyn Fft<f32>>, fbuf: &mut [Complex<f32>]) {
+fn analyze(
+    shared: &Shared,
+    fft: &StdArc<dyn Fft<f32>>,
+    fbuf: &mut [Complex<f32>],
+    meters: &mut Option<crate::meters::Meters>,
+    win_buf: &mut Vec<f32>,
+) {
+    // Meters consume every sample the output played since the last call.
+    {
+        let rate = shared.rate.load(Ordering::Relaxed);
+        let ch = (shared.channels.load(Ordering::Relaxed) as usize).max(1);
+        let seg = segment_at(
+            &shared.seg_starts.lock().unwrap(),
+            shared.pos.load(Ordering::Relaxed),
+        );
+        let m = meters.get_or_insert_with(|| {
+            crate::meters::Meters::new(rate, ch, shared.tap.written())
+        });
+        if m.segment != seg {
+            m.segment = seg;
+            m.reset_track();
+        }
+        m.update(&shared.tap, &mut shared.meters.lock().unwrap());
+    }
     if !shared.playing.load(Ordering::Relaxed) || shared.paused.load(Ordering::Relaxed) {
         for x in shared.bands.lock().unwrap().iter_mut() {
             *x *= 0.85;
@@ -789,16 +830,19 @@ fn analyze(shared: &Shared, fft: &StdArc<dyn Fft<f32>>, fbuf: &mut [Complex<f32>
     let mut power = vec![0f32; half + 1];
     let n_an = ch.min(2);
     {
-        let buf = shared.samples.lock().unwrap();
-        let frames = buf.len() / ch;
-        if frames < FFT_N {
+        // The last FFT_N frames the output actually played (post-EQ, pre-volume).
+        let end = shared.tap.written();
+        let end = end - end % ch;
+        if end < FFT_N * ch {
             return;
         }
-        let play = (shared.pos.load(Ordering::Relaxed) / ch).min(frames);
-        let start = play.saturating_sub(FFT_N).min(frames - FFT_N);
+        shared.tap.read(end - FFT_N * ch, end, win_buf);
+        if win_buf.len() < FFT_N * ch {
+            return;
+        }
         for c in 0..n_an {
             for i in 0..FFT_N {
-                fbuf[i] = Complex::new(buf[(start + i) * ch + c] * win[i], 0.0);
+                fbuf[i] = Complex::new(win_buf[i * ch + c] * win[i], 0.0);
             }
             fft.process(fbuf);
             for (k, p) in power.iter_mut().enumerate() {
@@ -1202,6 +1246,13 @@ fn decode_and_play(
                         packed[..n].copy_from_slice(&pc[..n]);
                         (10f32.powf(dsp.parametric.preamp / 20.0), packed, n)
                     }
+                    EqMode::Advanced => {
+                        let (pc, n) = dsp.advanced.build(out_rate as f32);
+                        let mut packed = [Biquad::default(); MAX_BAND_STATE];
+                        let n = n.min(MAX_BAND_STATE);
+                        packed[..n].copy_from_slice(&pc[..n]);
+                        (10f32.powf(dsp.advanced.preamp / 20.0), packed, n)
+                    }
                 }
             } else {
                 (1.0, [Biquad::default(); MAX_BAND_STATE], 0usize)
@@ -1213,10 +1264,18 @@ fn decode_and_play(
             let buf = cb.samples.lock().unwrap_or_else(|e| e.into_inner());
             let len = buf.len();
             let mut p = cb.pos.load(Ordering::Relaxed);
+            // Metering tap: what is output, after EQ and ReplayGain, before the volume
+            // slider. Relaxed atomic stores only — nothing here can block.
+            let tap = &cb.tap;
+            let mut t = tap.written();
             for frame in data.chunks_mut(out_ch) {
                 if p + out_ch <= len {
                     if bit_perfect {
                         frame.copy_from_slice(&buf[p..p + out_ch]);
+                        for &v in frame.iter() {
+                            tap.put(t, v);
+                            t += 1;
+                        }
                     } else {
                         for c in 0..out_ch {
                             let cc = c.min(MAX_CH - 1);
@@ -1227,14 +1286,22 @@ fn decode_and_play(
                                     x = coeffs[b].process(&mut band_state[b][cc], x);
                                 }
                             }
-                            frame[c] = x * vol * rg;
+                            let y = x * rg;
+                            tap.put(t, y);
+                            t += 1;
+                            frame[c] = y * vol;
                         }
                     }
                     p += out_ch;
                 } else {
                     frame.iter_mut().for_each(|s| *s = 0.0);
+                    for _ in 0..out_ch {
+                        tap.put(t, 0.0);
+                        t += 1;
+                    }
                 }
             }
+            tap.commit(t);
             cb.pos.store(p, Ordering::Relaxed);
             drop(buf);
             if p >= len && cb.done.load(Ordering::Relaxed) {
@@ -1264,6 +1331,8 @@ fn decode_and_play(
     let mut planner = FftPlanner::<f32>::new();
     let fft = planner.plan_fft_forward(FFT_N);
     let mut fbuf = vec![Complex::<f32>::new(0.0, 0.0); FFT_N];
+    let mut meters: Option<crate::meters::Meters> = None;
+    let mut win_buf: Vec<f32> = Vec::with_capacity(FFT_N * MAX_CH);
     let mut last_analyze = Instant::now();
     let mut decoding = true;
     // The decoder has finished an item and not yet asked what follows it.
@@ -1392,7 +1461,7 @@ fn decode_and_play(
         }
 
         if last_analyze.elapsed() >= Duration::from_millis(33) {
-            analyze(&shared, &fft, &mut fbuf);
+            analyze(&shared, &fft, &mut fbuf, &mut meters, &mut win_buf);
             last_analyze = Instant::now();
         }
 
@@ -1488,6 +1557,8 @@ fn new_shared(
         device: Mutex::new(String::new()),
         bands: Mutex::new(vec![0.0; N_BANDS]),
         spectrum: Mutex::new(vec![SPEC_FLOOR_DB; SPEC_BANDS]),
+        tap: crate::meters::Tap::new(),
+        meters: Mutex::new(crate::meters::Published::default()),
         samples: Mutex::new(Vec::new()),
         dsp_input: Mutex::new(dsp_input),
         vol: AtomicU32::new(settings.vol_gain.to_bits()),
@@ -1709,6 +1780,13 @@ impl Engine {
     }
 
     /// Switch which EQ mode is routed to the DSP path.
+    /// Set the Advanced (parametric) EQ. Takes effect when the mode is `Advanced`.
+    pub fn set_advanced_eq(&self, mut params: crate::peq::PeqParams) {
+        params.bands.truncate(crate::peq::MAX_PEQ_BANDS);
+        self.settings.lock().unwrap().advanced = params;
+        self.publish_dsp();
+    }
+
     pub fn set_eq_mode(&self, mode: EqMode) {
         self.settings.lock().unwrap().eq_mode = mode;
         self.publish_dsp();
@@ -1794,6 +1872,16 @@ impl Engine {
         guard
             .as_ref()
             .map(|sh| sh.spectrum.lock().unwrap().clone())
+            .unwrap_or_default()
+    }
+
+    /// Loudness, peaks, correlation, goniometer points and the waveform columns newer
+    /// than `since` (see [`crate::meters::MeterFrame`]). Default/empty with no session.
+    pub fn meters(&self, since: u64) -> crate::meters::MeterFrame {
+        let guard = self.shared.0.lock().unwrap();
+        guard
+            .as_ref()
+            .map(|sh| sh.meters.lock().unwrap().frame_since(since))
             .unwrap_or_default()
     }
 
@@ -2246,6 +2334,7 @@ mod tests {
             },
             #[cfg(feature = "pro")]
             parametric: crate::pro::param_eq::ParamEqParams::default(),
+            advanced: crate::peq::PeqParams::default(),
         };
         input.write(active_snap);
 

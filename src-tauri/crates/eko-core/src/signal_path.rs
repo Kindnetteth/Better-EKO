@@ -104,6 +104,8 @@ pub enum SealEqMode {
     Graphic,
     /// N-band parametric EQ (Pro).
     Parametric,
+    /// Free 8-band Advanced EQ (`crate::peq`).
+    Advanced,
 }
 
 /// Filter type of one parametric band, as the seal sees it.
@@ -177,6 +179,9 @@ pub struct EqState {
     pub param_preamp: f64,
     /// Parametric EQ bands.
     pub param_bands: Vec<ParamBandState>,
+    /// Advanced EQ settings, exactly as sent to the engine.
+    #[serde(default)]
+    pub advanced: Option<crate::peq::PeqParams>,
 }
 
 impl EqState {
@@ -195,6 +200,9 @@ impl EqState {
                     && (self.param_preamp != 0.0
                         || self.param_bands.iter().any(param_band_touches_signal))
             }
+            // Unknown settings in Advanced mode are reported as active: the seal must
+            // never claim bit-perfect without knowing.
+            SealEqMode::Advanced => self.advanced.as_ref().is_none_or(|a| a.active()),
         }
     }
 }

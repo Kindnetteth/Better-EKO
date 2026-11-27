@@ -34,7 +34,40 @@ export interface ParamBand {
 }
 
 /** Which EQ is routed to DSP. Mirrors the Rust `EqMode` enum. */
-export type EqMode = "graphic" | "parametric";
+export type EqMode = "graphic" | "parametric" | "advanced";
+
+/** Advanced (parametric) EQ band. Mirrors `eko_core::peq::PeqBand`. */
+export type PeqKind = "bell" | "lowShelf" | "highShelf" | "lowCut" | "highCut" | "notch";
+export interface PeqBand {
+  enabled: boolean;
+  kind: PeqKind;
+  freq: number;
+  gain: number;
+  q: number;
+  /** dB/oct for cuts: 12 | 24 | 48. */
+  slope: 12 | 24 | 48;
+}
+export interface PeqParams {
+  enabled: boolean;
+  preamp: number;
+  bands: PeqBand[];
+}
+
+/** Mirrors `eko_core::meters::MeterFrame`. */
+export interface MeterFrame {
+  seq: number;
+  columns: number[];
+  momentary: number | null;
+  shortTerm: number | null;
+  integrated: number | null;
+  lra: number | null;
+  truePeakMax: number[];
+  peak: number[];
+  correlation: number | null;
+  scope: number[];
+  rate: number;
+  channels: number;
+}
 
 /** Parsed AutoEQ result returned by `engine_parse_autoeq`. */
 export interface AutoEqResult {
@@ -94,6 +127,7 @@ export interface SealInput {
     paramEnabled: boolean;
     paramPreamp: number;
     paramBands: ParamBand[];
+    advanced: PeqParams;
   };
   volume: number;
   replaygainDb: number | null;
@@ -204,6 +238,20 @@ let specData: number[] = [];
 let specTimer: ReturnType<typeof setInterval> | null = null;
 let specUsers = 0;
 
+// ── Meter feed (loudness, peaks, stereo, 3-band waveform columns) ──────────────────────
+/** Waveform column history: [min, max, low, mid, high] × COL_CAP, as a ring. */
+export const COL_FIELDS = 5;
+const COL_CAP = 4096;
+const meterState = {
+  frame: null as MeterFrame | null,
+  cols: new Float32Array(COL_FIELDS * COL_CAP),
+  /** Total columns ever received (ring head = colCount % COL_CAP). */
+  colCount: 0,
+  lastSeq: 0,
+};
+let meterTimer: ReturnType<typeof setInterval> | null = null;
+let meterUsers = 0;
+
 /** Native bit-perfect playback (local files) — symphonia → cpal in Rust. */
 export const nativeEngine = {
   pause: () => invoke("engine_pause"),
@@ -249,6 +297,38 @@ export const nativeEngine = {
    */
   replaygain: (tags: ReplayGainTags, mode: RgMode) =>
     invoke<ReplayGainDecision>("signal_replaygain", { tags, mode }),
+  /** Latest meter frame and the waveform column ring (see `useMeterFeed`). */
+  meters: () => meterState,
+  /** Reference-counted: poll `engine_meters` while at least one meter view is visible. */
+  useMeterFeed: () => {
+    if (meterUsers++ === 0) {
+      meterTimer = setInterval(async () => {
+        const f = await invoke<MeterFrame>("engine_meters", { since: meterState.lastSeq }).catch(
+          () => null,
+        );
+        if (!f) return;
+        // A new engine session restarts its numbering.
+        if (f.seq < meterState.lastSeq) meterState.lastSeq = 0;
+        const n = Math.floor(f.columns.length / COL_FIELDS);
+        for (let i = 0; i < n; i++) {
+          const at = (meterState.colCount % COL_CAP) * COL_FIELDS;
+          for (let k = 0; k < COL_FIELDS; k++)
+            meterState.cols[at + k] = f.columns[i * COL_FIELDS + k];
+          meterState.colCount++;
+        }
+        meterState.lastSeq = f.seq;
+        meterState.frame = f;
+      }, 33);
+    }
+    return () => {
+      if (--meterUsers === 0 && meterTimer) {
+        clearInterval(meterTimer);
+        meterTimer = null;
+        meterState.frame = null;
+      }
+    };
+  },
+  setAdvancedEq: (params: PeqParams) => invoke("engine_set_advanced_eq", { params }),
   /** Latest analyzer frame: dBFS per log band (20 Hz–20 kHz), empty with no session. */
   getSpectrum: () => specData,
   /** Reference-counted: start polling the analyzer feed while at least one view shows it. */

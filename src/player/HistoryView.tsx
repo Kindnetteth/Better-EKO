@@ -98,7 +98,7 @@ export function HistoryView() {
     <div className="view">
       <div className="hist-head">
         <h2 className="lib-title">History</h2>
-        <span className="lib-count">{entries.length} plays</span>
+        <span className="lib-count">{entries.reduce((n, e) => n + (e.plays ?? 1), 0)} plays</span>
         <div className="spacer" />
         {missingCount > 0 && (
           <button
@@ -187,6 +187,11 @@ export function HistoryView() {
                       {[t.artist, t.album].filter(Boolean).join(" — ") || "Unknown artist"}
                     </span>
                   </div>
+                  {(e.plays ?? 1) > 1 && (
+                    <span className="tag" title={`Played ${e.plays} times in a row`}>
+                      ×{e.plays}
+                    </span>
+                  )}
                   {reason && <span className="tag">{reason}</span>}
                   <span className="du">{timeLabel(e.playedAt)}</span>
                 </div>

@@ -768,3 +768,199 @@ button.set-link:disabled {
 .eq-power.on {
   color: var(--accent);
 }
+
+/* ── Meter panel ─────────────────────────────────────────────────────── */
+.deck-spec.vis {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 6px 4px;
+  min-height: 190px;
+}
+.vis-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+}
+.vis-tabs,
+.vis-opts {
+  display: flex;
+  gap: 2px;
+}
+.vis-opts {
+  margin-left: auto;
+}
+.vis-tabs button,
+.vis-opts button {
+  font: 600 10px var(--font);
+  letter-spacing: 0.4px;
+  border: none;
+  background: transparent;
+  color: var(--ink-3);
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.vis-tabs button:hover,
+.vis-opts button:hover {
+  color: var(--ink);
+}
+.vis-tabs button.on,
+.vis-opts button.on {
+  color: var(--accent);
+  box-shadow: var(--in);
+}
+.vis-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.vis-body > canvas,
+.loud > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.loud {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 16px;
+  height: 100%;
+}
+.loud-nums {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+}
+.loud-big span {
+  font: 700 30px var(--mono);
+  color: var(--ink);
+}
+.loud-big small,
+.loud-grid small {
+  display: block;
+  font-size: 10px;
+  color: var(--ink-3);
+  letter-spacing: 0.5px;
+}
+.loud-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+}
+.loud-grid b {
+  font: 600 15px var(--mono);
+  color: var(--ink);
+}
+.loud-grid .hot b {
+  color: var(--r);
+}
+.loud-note {
+  font-size: 10px;
+  color: var(--ink-3);
+}
+
+/* ── EQ header + Advanced EQ ─────────────────────────────────────────── */
+.eq-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.eq-title {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--ink-3);
+}
+.eq-head .eq-power {
+  margin-left: auto;
+}
+.peq {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.peq.off .peq-graph {
+  opacity: 0.55;
+}
+.peq-graph {
+  display: block;
+  width: 100%;
+  height: 230px;
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: var(--in);
+  cursor: crosshair;
+}
+.peq-graph:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.5);
+}
+.peq-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.peq-chips {
+  display: flex;
+  gap: 5px;
+}
+.peq-chip {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  font: 700 10px var(--mono);
+  color: rgba(0, 0, 0, 0.75);
+  background: rgb(var(--c, 140, 140, 140));
+}
+.peq-chip.on {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px rgb(var(--c));
+}
+.peq-chip.bypassed {
+  opacity: 0.35;
+}
+.peq-chip.add {
+  background: var(--bg);
+  color: var(--ink-2);
+  box-shadow: var(--out-xs);
+}
+.peq-inspect,
+.peq-out {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.peq-out {
+  margin-left: auto;
+}
+.peq-hint {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.peq-num {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--ink-3);
+}
+.peq-num input {
+  width: 58px;
+  font: 600 11.5px var(--mono);
+  color: var(--ink);
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 6px;
+  box-shadow: var(--in);
+  text-align: right;
+}
+.peq-num em {
+  font-style: normal;
+}

@@ -4,6 +4,7 @@ import { nativeEngine, player } from "../audio/nativeEngine";
 import type {
   ParamBand,
   EqMode,
+  PeqParams,
   PlayerSnapshot,
   Poll,
   SealInput,
@@ -237,7 +238,9 @@ interface PlayerState {
   gains: number[]; // dB, length EQ_BAND_COUNT
   presetName: string | null; // name of the applied preset, or null once edited ("Custom")
   // Parametric EQ (Pro feature)
-  eqMode: EqMode; // "graphic" (free/default) | "parametric" (Pro)
+  eqMode: EqMode; // "graphic" (free/default) | "advanced" (free parametric) | "parametric" (Pro)
+  /** Advanced (parametric) EQ — free. */
+  peq: PeqParams;
   paramEqEnabled: boolean;
   paramEqPreamp: number; // dB
   paramEqBands: ParamBand[];
@@ -305,6 +308,7 @@ interface PlayerState {
   applyPreset: (preset: EqPreset) => void;
   // Parametric EQ (Pro)
   setEqMode: (mode: EqMode) => void;
+  setPeq: (peq: PeqParams) => void;
   setParamEqEnabled: (on: boolean) => void;
   setParamEqPreamp: (db: number) => void;
   setParamEqBands: (bands: ParamBand[]) => void;
@@ -422,6 +426,7 @@ function sealInputs(): SealInput {
       paramEnabled: s.paramEqEnabled,
       paramPreamp: s.paramEqPreamp,
       paramBands: s.paramEqBands,
+      advanced: s.peq,
     },
     volume: effectiveVolume(s),
     replaygainDb: s.rgAppliedDb,
@@ -489,6 +494,26 @@ function syncParamEq() {
 }
 
 /** Push the EQ mode (graphic/parametric) into the native engine. */
+/** Push the Advanced EQ, throttled like the volume so a node drag can't flood IPC. */
+let peqTimer: ReturnType<typeof setTimeout> | null = null;
+let peqPending = false;
+function syncPeq() {
+  unconfirmSeal();
+  if (peqTimer) {
+    peqPending = true;
+    return;
+  }
+  void nativeEngine.setAdvancedEq(usePlayerStore.getState().peq);
+  refreshSignalPath();
+  peqTimer = setTimeout(() => {
+    peqTimer = null;
+    if (peqPending) {
+      peqPending = false;
+      syncPeq();
+    }
+  }, 30);
+}
+
 function syncEqMode() {
   const s = usePlayerStore.getState();
   void nativeEngine.setEqMode(s.eqMode);
@@ -610,6 +635,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   gains: FLAT_GAINS(),
   presetName: "Flat",
   eqMode: "graphic" as EqMode,
+  peq: { enabled: true, preamp: 0, bands: [] },
   paramEqEnabled: false,
   paramEqPreamp: 0,
   paramEqBands: [],
@@ -627,6 +653,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     storeInitialized = true;
     // The engine keeps DSP settings across sessions, so they can be pushed before any play.
     syncEq();
+    syncPeq();
     syncEqMode();
     syncParamEq();
     // Always polling: the engine can start, move on or stop by itself (a media key, the
@@ -640,6 +667,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     void player.setModes(s.repeat, s.shuffle);
     void player.setScrobble(s.scrobbleEnabled);
     syncEq();
+    syncPeq();
     syncEqMode();
     syncParamEq();
     syncVol();
@@ -927,6 +955,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   applyPreset: (preset) => {
     set({ preamp: preset.preamp, gains: [...preset.gains], presetName: preset.name });
     syncEq();
+  },
+
+  setPeq: (peq) => {
+    set({ peq });
+    syncPeq();
   },
 
   setEqMode: (mode) => {

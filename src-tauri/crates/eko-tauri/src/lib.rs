@@ -840,6 +840,8 @@ pub fn run() {
             commands::engine::engine_status,
             commands::engine::engine_bands,
             commands::engine::engine_spectrum,
+            commands::engine::engine_meters,
+            commands::engine::engine_set_advanced_eq,
             commands::engine::engine_set_eq,
             commands::engine::engine_set_eq_mode,
             commands::engine::engine_set_volume,
