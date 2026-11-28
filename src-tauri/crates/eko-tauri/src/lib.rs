@@ -1,7 +1,7 @@
 #[cfg(target_os = "macos")]
 mod broadcast;
 mod commands;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 mod media;
 mod player;
 mod stream;
@@ -678,7 +678,7 @@ pub fn run() {
         }));
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
         builder = builder.manage(media::Media::default());
     }
@@ -826,7 +826,7 @@ pub fn run() {
 
             // System "Now Playing" + hardware media keys (macOS). Must be set up on the
             // main thread, which `setup` runs on.
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
             media::init(&h.clone());
 
             // Files passed on the command line (`EKO.app/Contents/MacOS/eko song.flac`, or a

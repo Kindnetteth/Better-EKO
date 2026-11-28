@@ -1036,8 +1036,11 @@ button.np-art:hover {
 }
 
 .update-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 26px;
-  padding: 0 12px;
+  padding: 0 12px 0 10px;
   border: none;
   border-radius: 999px;
   background: var(--accent);
@@ -1091,4 +1094,67 @@ button.np-art:hover {
 .trow .hist-art img {
   position: relative;
   z-index: 1;
+}
+
+/* ── Windows: EKO's own title bar ────────────────────────────────────────
+   The main window is undecorated on Windows, so the top bar is the title bar: drag to move,
+   double-click to maximise, and Windows 11-style caption buttons at the far right. */
+[data-platform="win"] .brandzone {
+  justify-content: flex-start;
+  padding-left: 22px;
+}
+[data-platform="win"] .mainzone {
+  padding-right: 8px;
+}
+.winctl {
+  display: flex;
+  align-self: stretch;
+  flex: 0 0 auto;
+}
+.winctl__btn {
+  width: 46px;
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  display: grid;
+  place-items: center;
+  cursor: default;
+  transition: background 0.1s;
+}
+.winctl__btn svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.winctl__btn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.winctl__btn:active {
+  background: rgba(127, 127, 127, 0.18);
+}
+.winctl__close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+.winctl__close:active {
+  background: #b22a1c;
+  color: #fff;
+}
+/* Thin, theme-coloured scrollbars instead of the default Windows ones. */
+[data-platform="win"] * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(127, 127, 127, 0.35) transparent;
+}
+.update-pill svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }

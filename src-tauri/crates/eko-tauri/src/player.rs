@@ -122,7 +122,7 @@ impl PlayerObserver for AppObserver {
     fn track_started(&self, item: &QueueItem) {
         // No cover: souvlaki only survives a local file:// cover, and a queued item never
         // carries one (see `media::set_metadata`).
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
             crate::media::set_metadata(
                 &self.app,
@@ -139,7 +139,7 @@ impl PlayerObserver for AppObserver {
     }
 
     fn playback(&self, item: Option<&QueueItem>, playing: bool, pos_ms: u64) {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         crate::media::set_playback(&self.app, playing, pos_ms as f64 / 1000.0);
         #[cfg(not(target_os = "macos"))]
         let _ = pos_ms;
@@ -148,7 +148,7 @@ impl PlayerObserver for AppObserver {
     }
 
     fn stopped(&self, item: Option<&QueueItem>) {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         crate::media::set_stopped(&self.app);
         self.broadcast("Stopped", item);
         self.hold_activity(false);

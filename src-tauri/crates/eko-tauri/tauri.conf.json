@@ -69,7 +69,10 @@
       "minimumSystemVersion": "11.0"
     },
     "category": "public.app-category.music",
-    "shortDescription": "A native Mac music player for local files and self-hosted servers"
+    "shortDescription": "A native Mac music player for local files and self-hosted servers",
+    "publisher": "Kindnetteth",
+    "copyright": "\u00a9 2026 Kindnetteth. Based on EKO by Reactive Pixels (MIT License).",
+    "homepage": "https://github.com/Kindnetteth/Better-EKO"
   },
   "plugins": {
     "updater": {

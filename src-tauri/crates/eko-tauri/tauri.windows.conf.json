@@ -68,5 +68,35 @@
         "type": "downloadBootstrapper"
       }
     }
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "EKO",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 940,
+        "minHeight": 700,
+        "resizable": true,
+        "decorations": false,
+        "transparent": false,
+        "fullscreen": false,
+        "shadow": true
+      },
+      {
+        "label": "mini",
+        "title": "EKO Mini",
+        "width": 520,
+        "height": 96,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "visible": false,
+        "skipTaskbar": true,
+        "shadow": true
+      }
+    ]
   }
 }

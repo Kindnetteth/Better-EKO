@@ -66,6 +66,11 @@ Everything below reflects what has been built and verified to compile and run.
 - **Windows build** — the release workflow also produces a per-user Windows installer with file
   associations; opening files while EKO runs goes to the running window; closing the window
   quits; Ctrl shortcuts replace the macOS menu. CI checks that Windows still compiles.
+- Windows looks native: EKO's own dark title bar with Windows 11 caption buttons (no grey
+  system bar), a proper multi-size app icon, thin themed scrollbars, publisher details in the
+  installer, and media keys / the Windows media overlay control playback.
+- "Download update" button in the top bar; updates are also checked when the window regains
+  focus (at most every 30 minutes), in addition to launch and every 6 hours.
 - Meters cost nothing when hidden: the engine computes the waveform/stereo detail and FFT only
   while a view polls, and polling pauses while the window is hidden.
 - Hover explanations only on labels/readouts, after the pointer rests still for ~0.85 s.

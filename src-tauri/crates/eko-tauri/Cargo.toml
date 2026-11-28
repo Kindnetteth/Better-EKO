@@ -55,6 +55,11 @@ keyring = "3"
 [dev-dependencies]
 tempfile = "3"
 
+# Windows: system media controls (SMTC) — media keys, the volume-flyout media card and
+# headset buttons — via the same souvlaki crate macOS uses.
+[target.'cfg(target_os = "windows")'.dependencies]
+souvlaki = "0.7"
+
 # Windows/Linux: forward files opened while EKO runs to the running instance.
 [target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = "=2.3.6"

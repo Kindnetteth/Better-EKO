@@ -1,5 +1,6 @@
 import { useUiStore } from "../store/useUiStore";
 import { shortcut } from "../lib/platform";
+import { WindowControls } from "./WindowControls";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useSubsonic } from "../subsonic/useSubsonic";
 import { useUpdaterStore } from "../store/useUpdaterStore";
@@ -122,8 +123,11 @@ export function TopBar() {
             disabled={upd.phase !== "available"}
             title={upd.releaseNotes ?? `Install EKO ${upd.availableVersion} and relaunch`}
           >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+            </svg>
             {upd.phase === "available"
-              ? `Update to ${upd.availableVersion}`
+              ? `Download update ${upd.availableVersion}`
               : upd.phase === "downloading"
                 ? `Downloading${upd.progress != null ? ` ${upd.progress}%` : "…"}`
                 : "Relaunching…"}
@@ -155,6 +159,7 @@ export function TopBar() {
           </svg>
         </div>
       </div>
+      <WindowControls />
     </header>
   );
 }

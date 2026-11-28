@@ -33,10 +33,18 @@ pub struct Media(Mutex<Option<SendControls>>);
 /// Must run on the main thread (it is: `setup` calls it). A failure here is non-fatal: EKO
 /// just runs without OS now-playing integration.
 pub fn init(app: &AppHandle) {
+    // Windows' media controls (SMTC) attach to a window; macOS needs none.
+    #[cfg(target_os = "windows")]
+    let hwnd = app
+        .get_webview_window("main")
+        .and_then(|w| w.hwnd().ok())
+        .map(|h| h.0 as *mut std::ffi::c_void);
+    #[cfg(not(target_os = "windows"))]
+    let hwnd = None;
     let config = PlatformConfig {
         dbus_name: "eko",
         display_name: "EKO",
-        hwnd: None,
+        hwnd,
     };
     let mut controls = match MediaControls::new(config) {
         Ok(c) => c,

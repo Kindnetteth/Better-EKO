@@ -66,6 +66,14 @@ function App() {
       () => void useUpdaterStore.getState().checkSilent(),
       6 * 60 * 60 * 1000,
     );
+    // Also re-check when the window comes back to the front, at most every 30 minutes.
+    let lastUpdCheck = Date.now();
+    const onFocusCheck = () => {
+      if (Date.now() - lastUpdCheck < 30 * 60 * 1000) return;
+      lastUpdCheck = Date.now();
+      void useUpdaterStore.getState().checkSilent();
+    };
+    window.addEventListener("focus", onFocusCheck);
 
     // Offline cache: load the entry list and subscribe to download-progress events.
     void useOfflineStore.getState().load();
@@ -113,6 +121,7 @@ function App() {
 
     return () => {
       clearInterval(updTimer);
+      window.removeEventListener("focus", onFocusCheck);
       disposed = true;
       unlistenOpen?.();
       stopReconnect();
