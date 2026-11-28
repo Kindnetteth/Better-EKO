@@ -1827,14 +1827,13 @@ impl Engine {
             let mut s = self.settings.lock().unwrap();
             s.eq.enabled = enabled;
             s.eq.preamp = preamp as f32;
-            for i in 0..10 {
-                s.eq.gains[i] = gains.get(i).copied().unwrap_or(0.0);
+            for (i, g) in s.eq.gains.iter_mut().enumerate() {
+                *g = gains.get(i).copied().unwrap_or(0.0);
             }
         }
         self.publish_dsp();
     }
 
-    /// Switch which EQ mode is routed to the DSP path.
     /// Set the Advanced (parametric) EQ. Takes effect when the mode is `Advanced`.
     pub fn set_advanced_eq(&self, mut params: crate::peq::PeqParams) {
         params.bands.truncate(crate::peq::MAX_PEQ_BANDS);
@@ -1842,6 +1841,7 @@ impl Engine {
         self.publish_dsp();
     }
 
+    /// Switch which EQ mode is routed to the DSP path.
     pub fn set_eq_mode(&self, mode: EqMode) {
         self.settings.lock().unwrap().eq_mode = mode;
         self.publish_dsp();
