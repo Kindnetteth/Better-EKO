@@ -521,12 +521,15 @@ fn about_metadata(app: &tauri::AppHandle) -> AboutMetadata<'static> {
         copyright: Some("© 2026 Kindnetteth".into()),
         // macOS shows `credits` under the icon (`comments` / `website` are not shown there).
         credits: Some(
-            "A native Mac music player for local files and self-hosted music servers.\n\n\
+            "A native music player for macOS and Windows, for local files and self-hosted \
+             music servers.\n\n\
              Based on EKO by Reactive Pixels, used under the MIT License."
                 .into(),
         ),
         comments: Some(
-            "A native Mac music player for local files and self-hosted music servers.".into(),
+            "A native music player for macOS and Windows, for local files and self-hosted music \
+             servers."
+                .into(),
         ),
         ..Default::default()
     }
@@ -582,6 +585,8 @@ fn build_window_menu(app: &tauri::AppHandle) -> tauri::Result<Submenu<tauri::Wry
 #[derive(Default)]
 struct PendingOpen {
     paths: Mutex<Vec<String>>,
+    /// Files sent with `--play-next` (Explorer's "Play next in EKO" verb).
+    next: Mutex<Vec<String>>,
     ready: std::sync::atomic::AtomicBool,
 }
 
@@ -592,17 +597,46 @@ fn is_supported_audio(path: &std::path::Path) -> bool {
         .unwrap_or(false)
 }
 
-fn deliver_open_files(app: &tauri::AppHandle, paths: Vec<String>) {
+fn deliver_open_files(app: &tauri::AppHandle, paths: Vec<String>, next: bool) {
     if paths.is_empty() {
         return;
     }
-    show_main_window(app);
+    // "Play next" from Explorer doesn't steal focus from whatever you were doing.
+    if !next {
+        show_main_window(app);
+    }
     let state = app.state::<PendingOpen>();
     if state.ready.load(std::sync::atomic::Ordering::SeqCst) {
-        let _ = app.emit_to("main", "open-files", paths);
+        let event = if next {
+            "play-next-files"
+        } else {
+            "open-files"
+        };
+        let _ = app.emit_to("main", event, paths);
+    } else if next {
+        state.next.lock().unwrap().extend(paths);
     } else {
         state.paths.lock().unwrap().extend(paths);
     }
+}
+
+/// Split command-line arguments (program name already removed) into supported audio files,
+/// and whether they came with `--play-next`.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn parse_open_args(args: impl IntoIterator<Item = String>) -> (Vec<String>, bool) {
+    let mut next = false;
+    let mut paths = Vec::new();
+    for a in args {
+        if a == "--play-next" {
+            next = true;
+            continue;
+        }
+        let p = std::path::Path::new(&a);
+        if p.is_file() && is_supported_audio(p) {
+            paths.push(a);
+        }
+    }
+    (paths, next)
 }
 
 /// Bring the main window back (Dock click, Window ▸ EKO, opening a file). The frontend hides
@@ -616,7 +650,8 @@ fn show_main_window(app: &tauri::AppHandle) {
         return;
     }
     if let Some(cfg) = app.config().app.windows.iter().find(|w| w.label == "main") {
-        if let Ok(win) = tauri::WebviewWindowBuilder::from_config(app, cfg).and_then(|b| b.build()) {
+        if let Ok(win) = tauri::WebviewWindowBuilder::from_config(app, cfg).and_then(|b| b.build())
+        {
             let _ = win.set_focus();
         }
     }
@@ -625,9 +660,18 @@ fn show_main_window(app: &tauri::AppHandle) {
 /// Called once by the frontend when it is ready to receive files. Returns anything opened
 /// before that point (cold launch from Finder) and switches to live `open-files` events.
 #[tauri::command]
-fn take_open_files(state: tauri::State<PendingOpen>) -> Vec<String> {
+fn take_open_files(state: tauri::State<PendingOpen>) -> OpenBatch {
     state.ready.store(true, std::sync::atomic::Ordering::SeqCst);
-    std::mem::take(&mut *state.paths.lock().unwrap())
+    OpenBatch {
+        open: std::mem::take(&mut *state.paths.lock().unwrap()),
+        next: std::mem::take(&mut *state.next.lock().unwrap()),
+    }
+}
+
+#[derive(serde::Serialize)]
+struct OpenBatch {
+    open: Vec<String>,
+    next: Vec<String>,
 }
 
 /// Which of `paths` currently exist as files. Used to mark history / library entries whose
@@ -654,6 +698,7 @@ pub fn run() {
     // free); the Pro build additionally uses it for the Skins menu.
     builder = builder.manage(MenuItems::default());
     builder = builder.manage(PendingOpen::default());
+    builder = builder.manage(commands::loudness::LoudnessCache::default());
 
     // Windows/Linux: opening files while EKO runs starts a second process with the paths
     // as arguments. Forward them to the running instance (and focus it) instead — the
@@ -662,18 +707,11 @@ pub fn run() {
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            let paths: Vec<String> = argv
-                .into_iter()
-                .skip(1)
-                .filter(|a| {
-                    let p = std::path::Path::new(a);
-                    p.is_file() && is_supported_audio(p)
-                })
-                .collect();
+            let (paths, next) = parse_open_args(argv.into_iter().skip(1));
             if paths.is_empty() {
                 show_main_window(app);
             } else {
-                deliver_open_files(app, paths);
+                deliver_open_files(app, paths, next);
             }
         }));
     }
@@ -831,15 +869,11 @@ pub fn run() {
 
             // Files passed on the command line (`EKO.app/Contents/MacOS/eko song.flac`, or a
             // non-macOS launcher). Finder opens arrive as `RunEvent::Opened` instead.
-            let argv: Vec<String> = std::env::args()
-                .skip(1)
-                .filter(|a| {
-                    let p = std::path::Path::new(a);
-                    p.is_file() && is_supported_audio(p)
-                })
-                .collect();
+            let (argv, next) = parse_open_args(std::env::args().skip(1));
             if !argv.is_empty() {
-                h.state::<PendingOpen>().paths.lock().unwrap().extend(argv);
+                let state = h.state::<PendingOpen>();
+                let slot = if next { &state.next } else { &state.paths };
+                slot.lock().unwrap().extend(argv);
             }
 
             // Offline cache — only compiled + initialised in Pro builds.
@@ -875,6 +909,9 @@ pub fn run() {
             commands::engine::engine_spectrum,
             commands::engine::engine_meters,
             commands::engine::engine_set_advanced_eq,
+            commands::engine::engine_set_soft_clip,
+            commands::engine::engine_waveform,
+            commands::loudness::loudness_get,
             commands::engine::engine_set_eq,
             commands::engine::engine_set_eq_mode,
             commands::engine::engine_set_volume,
@@ -990,7 +1027,7 @@ pub fn run() {
                     .filter(|p| is_supported_audio(p))
                     .filter_map(|p| p.to_str().map(|s| s.to_string()))
                     .collect();
-                deliver_open_files(app, paths);
+                deliver_open_files(app, paths, false);
             }
             // Clicking the Dock icon with no visible window (e.g. after ⌘W) brings the
             // main window back instead of doing nothing.

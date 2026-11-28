@@ -6,7 +6,7 @@ import prettier from "eslint-config-prettier";
 
 export default tseslint.config(
   // `site/` is a separate Astro sub-project with its own toolchain (astro check).
-  { ignores: ["dist", "src-tauri", "concepts", "node_modules", "site"] },
+  { ignores: ["dist", "src-tauri", "concepts", "node_modules", "node_modules.nosync", "site"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

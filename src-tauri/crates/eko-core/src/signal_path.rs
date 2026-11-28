@@ -573,7 +573,7 @@ pub fn derive(input: &SealInput) -> SignalPath {
             if flags.eq_active { "EQ" } else { "" }.to_string(),
             if flags.attenuated { "Volume" } else { "" }.to_string(),
             match (flags.rg_active, input.replaygain_db.get()) {
-                (true, Some(db)) => format!("ReplayGain {} dB", to_fixed_1(db)),
+                (true, Some(db)) => format!("Normalized {} dB", to_fixed_1(db)),
                 _ => String::new(),
             },
         ])
@@ -591,7 +591,7 @@ pub fn derive(input: &SealInput) -> SignalPath {
             .to_string(),
             if flags.eq_active { "EQ" } else { "" }.to_string(),
             if flags.attenuated { "VOLUME" } else { "" }.to_string(),
-            if flags.rg_active { "REPLAYGAIN" } else { "" }.to_string(),
+            if flags.rg_active { "NORMALIZED" } else { "" }.to_string(),
         ]);
         // Unreachable given `pure`: every modifier that clears `pure` contributes a
         // label above. Kept as the TypeScript's defensive fallback so the seal can
@@ -772,10 +772,10 @@ mod tests {
         let p = derive(&i);
         assert!(!p.pure);
         // RESAMPLED covers both resample reasons and appears once, first.
-        assert_eq!(p.seal_label, "RESAMPLED · EQ · VOLUME · REPLAYGAIN");
+        assert_eq!(p.seal_label, "RESAMPLED · EQ · VOLUME · NORMALIZED");
         assert_eq!(
             p.engine_label,
-            "Resampled → 96 kHz · OS resample → 48 kHz · EQ · Volume · ReplayGain -6.5 dB"
+            "Resampled → 96 kHz · OS resample → 48 kHz · EQ · Volume · Normalized -6.5 dB"
         );
     }
 
@@ -837,7 +837,7 @@ mod tests {
         i.replaygain_db = applied_replaygain_db(Some(-7.25));
         let p = derive(&i);
         assert!(!p.pure);
-        assert_eq!(p.seal_label, "REPLAYGAIN");
+        assert_eq!(p.seal_label, "NORMALIZED");
         // -7.3, not -7.2: JS `toFixed(1)` rounds the magnitude away from zero on a tie,
         // and this label must match what the shipping app renders.
         assert_eq!(p.rg_label, "Track · -7.3 dB");
@@ -845,7 +845,7 @@ mod tests {
         i.replaygain_mode = RgMode::Album;
         i.replaygain_db = applied_replaygain_db(Some(-6.5));
         assert_eq!(derive(&i).rg_label, "Album · -6.5 dB");
-        assert_eq!(derive(&i).engine_label, "ReplayGain -6.5 dB");
+        assert_eq!(derive(&i).engine_label, "Normalized -6.5 dB");
 
         // Off never shows a value, even if one is somehow applied.
         i.replaygain_mode = RgMode::Off;
@@ -990,7 +990,7 @@ mod tests {
             ..Default::default()
         };
         i.replaygain_db = seal_replaygain_db(&real, RgMode::Track);
-        assert_eq!(derive(&i).seal_label, "REPLAYGAIN");
+        assert_eq!(derive(&i).seal_label, "NORMALIZED");
     }
 
     #[test]
@@ -1064,8 +1064,8 @@ mod tests {
         let p = derive(&i);
         assert!(p.flags.rg_active, "Some(0.0) is not None");
         assert!(!p.pure);
-        assert_eq!(p.seal_label, "REPLAYGAIN");
-        assert_eq!(p.engine_label, "ReplayGain 0.0 dB");
+        assert_eq!(p.seal_label, "NORMALIZED");
+        assert_eq!(p.engine_label, "Normalized 0.0 dB");
         assert_eq!(p.rg_label, "Track · 0.0 dB");
 
         // Routed through the pipeline instead, the same zero normalises away — which is

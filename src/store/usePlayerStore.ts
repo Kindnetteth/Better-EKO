@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { invoke } from "@tauri-apps/api/core";
 import { toTrack } from "../audio/loader";
 import { nativeEngine, player } from "../audio/nativeEngine";
 import type {
@@ -297,7 +298,9 @@ interface PlayerState {
   toggleMute: () => void;
   syncSystemVolume: (v: number) => void;
   /** Open files from Finder / the Open dialog: play them now or add them to the queue. */
-  openFiles: (paths: string[], mode?: "play" | "queue") => Promise<void>;
+  openFiles: (paths: string[], mode?: "play" | "queue" | "next") => Promise<void>;
+  /** Re-send the queue's gains and re-decide the current track's (after new loudness data). */
+  refreshGains: () => void;
   /** Insert `tracks` after the current one and start playing the first. */
   playNow: (tracks: Track[]) => Promise<void>;
   setOutputDevice: (name: string | null) => void;
@@ -309,6 +312,10 @@ interface PlayerState {
   // Parametric EQ (Pro)
   setEqMode: (mode: EqMode) => void;
   setPeq: (peq: PeqParams) => void;
+  /** Normalization gains per track id (dB, null = none). Updates the engine's queue. */
+  setTrackGains: (gains: Map<string, { track: number | null; album: number | null }>) => void;
+  /** Turn the output soft clipper on/off. */
+  setSoftClip: (on: boolean) => void;
   setParamEqEnabled: (on: boolean) => void;
   setParamEqPreamp: (db: number) => void;
   setParamEqBands: (bands: ParamBand[]) => void;
@@ -810,8 +817,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   togglePlay: async () => {
-    const { tracks, isPlaying } = get();
+    const { tracks, isPlaying, engineActive, currentIndex, pendingResumeSec } = get();
     if (tracks.length === 0) return;
+    // Nothing loaded in the engine (the queue finished, or playback was stopped): start the
+    // current track again — from wherever the slider was dragged to, not from 0:00.
+    if (!engineActive && currentIndex != null && pendingResumeSec == null) {
+      const { currentTime: pos, duration } = get();
+      await get().playAt(currentIndex);
+      if (pos > 0.5 && (!duration || pos < duration - 0.5)) get().seek(pos);
+      return;
+    }
     intent();
     set({ isPlaying: !isPlaying });
     void player.toggle();
@@ -897,11 +912,32 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       get().addToQueue(tracks);
       return;
     }
+    if (mode === "next" && queue.length > 0) {
+      get().playNext(tracks);
+      return;
+    }
     await get().playNow(tracks);
+  },
+
+  refreshGains: () => {
+    syncQueue();
+    if (get().replayGainMode !== "off") applyReplayGain();
   },
 
   playNow: async (tracks) => {
     if (tracks.length === 0) return;
+    // A single song that's already in the queue: jump to it instead of queuing it again
+    // (replaying from History / Finder used to stack duplicates in Up Next).
+    if (tracks.length === 1) {
+      const t = tracks[0];
+      const at = get().tracks.findIndex((q) =>
+        t.subsonicId ? q.subsonicId === t.subsonicId : !q.subsonicId && q.path === t.path,
+      );
+      if (at >= 0) {
+        await get().playAt(at);
+        return;
+      }
+    }
     // Insert right after the current track (keeping the rest of the queue) and start the
     // first of them.
     const { tracks: queue, currentIndex } = get();
@@ -955,6 +991,39 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   applyPreset: (preset) => {
     set({ preamp: preset.preamp, gains: [...preset.gains], presetName: preset.name });
     syncEq();
+  },
+
+  setTrackGains: (gains) => {
+    let changed = false;
+    const tracks = get().tracks.map((t) => {
+      const g = gains.get(t.id);
+      if (!g) return t;
+      if (
+        t.rgTrackGain === g.track &&
+        t.rgAlbumGain === g.album &&
+        t.rgTrackPeak == null &&
+        t.rgAlbumPeak == null
+      )
+        return t;
+      changed = true;
+      // Peaks are already folded into the gain (capped at −1 dBTP), so the engine's own
+      // peak limit is not applied on top.
+      return {
+        ...t,
+        rgTrackGain: g.track,
+        rgAlbumGain: g.album,
+        rgTrackPeak: null,
+        rgAlbumPeak: null,
+      };
+    });
+    if (!changed) return;
+    set({ tracks });
+    syncQueue();
+    applyReplayGain();
+  },
+
+  setSoftClip: (on) => {
+    void invoke("engine_set_soft_clip", { on }).catch(() => {});
   },
 
   setPeq: (peq) => {

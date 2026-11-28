@@ -3,7 +3,7 @@ import { useNativeMenu, useLicenseStore, VisualizerOverlay as ProVisualizerOverl
 import { useSleepTimerMenu } from "../hooks/useSleepTimerMenu";
 import { ThemeHost } from "./ThemeHost";
 import { SettingsPanel } from "../windows/SettingsPanel";
-import { VisualizerOverlay as FreeVisualizerOverlay } from "./visualizer/VisualizerOverlay";
+import { MilkdropOverlay } from "./visualizer/MilkdropOverlay";
 import "./neu.css";
 import "./eko.css";
 
@@ -16,7 +16,7 @@ import "./eko.css";
  * registered themes — there is no per-skin switch here anymore.
  *
  * The GPU visualizer overlay is picked by RUNTIME license tier, not build flag: Galaxy is free
- * (FreeVisualizerOverlay, src/player/visualizer/), Cymatics + Murmuration are Pro-only additions
+ * (MilkdropOverlay — Butterchurn), Cymatics + Murmuration are Pro-only additions
  * (ProVisualizerOverlay). Both read the same shared useVisualizerStore, so the free open/close
  * toggle in TopBar and the Pro native "Visualizer" menu stay in sync regardless of which overlay
  * is actually mounted.
@@ -33,7 +33,7 @@ export function PlayerApp() {
     <div className="app" data-theme={theme} data-accent={accent} data-skin={skin}>
       <ThemeHost />
       <SettingsPanel />
-      {isPro ? <ProVisualizerOverlay /> : <FreeVisualizerOverlay />}
+      {isPro ? <ProVisualizerOverlay /> : <MilkdropOverlay />}
     </div>
   );
 }

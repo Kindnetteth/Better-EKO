@@ -15,6 +15,7 @@
 pub mod engine;
 #[cfg(feature = "pro")]
 pub mod license;
+pub mod loudness;
 pub mod metadata;
 #[cfg(feature = "pro")]
 pub mod offline;

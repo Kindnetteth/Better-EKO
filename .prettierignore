@@ -6,3 +6,5 @@ concepts
 site
 *.md
 package-lock.json
+node_modules.nosync
+src-tauri/target.nosync

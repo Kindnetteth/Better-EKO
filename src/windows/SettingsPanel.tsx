@@ -3,6 +3,7 @@ import { baseName, fileManager, isMac } from "../lib/platform";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSettingsStore, type SettingsTab } from "../store/useSettingsStore";
+import { useVisualizerStore } from "../player/visualizer/useVisualizerStore";
 import { useUiStore, ACCENTS } from "../store/useUiStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useHistoryStore } from "../store/useHistoryStore";
@@ -16,6 +17,8 @@ import type { ReplayGainMode } from "../types";
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "general", label: "General" },
   { id: "audio", label: "Audio" },
+  { id: "meters", label: "Meters" },
+  { id: "visualizer", label: "Visualizer" },
   { id: "library", label: "Library" },
   { id: "playback", label: "Playback" },
   { id: "server", label: "Server" },
@@ -168,6 +171,8 @@ function GeneralTab() {
 function AudioTab() {
   const sp = useSignalPath();
   const eqEnabled = usePlayerStore((s) => s.eqEnabled);
+  const normTarget = useSettingsStore((s) => s.normalizeTarget);
+  const softClip = useSettingsStore((s) => s.softClip);
   const { loadDevices } = sp;
   useEffect(() => {
     void loadDevices();
@@ -210,21 +215,49 @@ function AudioTab() {
           </span>
         </Row>
       </Section>
-      <AnalyzerSection />
-      <Section title="Processing">
+      <Section title="Volume normalization">
         <Row
-          label="ReplayGain"
-          hint="Normalises loudness from the file's tags (peak-limited). Off keeps samples untouched."
+          label="Normalize"
+          hint="Plays every song at the same perceived loudness. Each file is measured once (LUFS, like the Loudness meter); Album keeps an album's own dynamics. Off leaves samples untouched."
         >
           <Seg<ReplayGainMode>
-            label="ReplayGain"
+            label="Normalize"
             value={sp.replayGainMode}
             options={[
               ["off", "Off"],
-              ["track", "Track"],
-              ["album", "Album"],
+              ["track", "Per song"],
+              ["album", "Per album"],
             ]}
             onChange={sp.setReplayGainMode}
+          />
+        </Row>
+        <Row
+          label="Target loudness"
+          hint="−14 LUFS matches Spotify/YouTube, −16 Apple Music, −18 leaves the most headroom. Boosts stop before peaks would pass −1 dBTP, so nothing clips."
+        >
+          <Seg
+            label="Target loudness"
+            value={String(normTarget) as "-14" | "-16" | "-18"}
+            options={[
+              ["-14", "−14"],
+              ["-16", "−16"],
+              ["-18", "−18"],
+            ]}
+            onChange={(v) =>
+              useSettingsStore.getState().set("normalizeTarget", Number(v) as -14 | -16 | -18)
+            }
+          />
+        </Row>
+      </Section>
+      <Section title="Processing">
+        <Row
+          label="Clip protection"
+          hint="A gentle soft clipper that only acts on peaks above −0.45 dBFS (e.g. after an EQ boost), rounding them off instead of hard digital clipping. Never active on the bit-perfect path."
+        >
+          <Toggle
+            label="Clip protection"
+            on={softClip}
+            onChange={(v) => useSettingsStore.getState().set("softClip", v)}
           />
         </Row>
         <Row
@@ -237,6 +270,117 @@ function AudioTab() {
             onChange={(v) => usePlayerStore.getState().setEqEnabled(v)}
           />
         </Row>
+      </Section>
+    </>
+  );
+}
+
+function VisualizerTab() {
+  const s = useSettingsStore();
+  const set = s.set;
+  const keys: [string, string][] = [
+    ["V", "Open / close the visualizer"],
+    ["← / →", "Previous / next preset"],
+    ["R", "Random preset"],
+    ["F", "Favourite the current preset"],
+    ["X", "Hide the current preset for good"],
+    ["N", "Show / hide the preset name"],
+    ["Esc or double-click", "Close"],
+  ];
+  return (
+    <>
+      <Section title="Visualizer">
+        <Row
+          label="MilkDrop visualizer"
+          hint="Full-screen MilkDrop presets (Butterchurn) driven by what you hear. Loaded only while open."
+        >
+          <button className="btn" onClick={() => useVisualizerStore.getState().toggle()}>
+            Open
+          </button>
+        </Row>
+        <Row label="Change preset" hint="Moves to a new preset automatically, with a crossfade.">
+          <Seg
+            label="Auto-change"
+            value={String(s.vizCycle) as "0" | "15" | "30" | "60" | "120"}
+            options={[
+              ["0", "Manual"],
+              ["15", "15 s"],
+              ["30", "30 s"],
+              ["60", "1 min"],
+              ["120", "2 min"],
+            ]}
+            onChange={(v) => set("vizCycle", Number(v) as 0 | 15 | 30 | 60 | 120)}
+          />
+        </Row>
+        <Row label="Crossfade">
+          <Seg
+            label="Crossfade"
+            value={String(s.vizBlend) as "0" | "1.5" | "2.7" | "5"}
+            options={[
+              ["0", "Cut"],
+              ["1.5", "Short"],
+              ["2.7", "Normal"],
+              ["5", "Long"],
+            ]}
+            onChange={(v) => set("vizBlend", Number(v))}
+          />
+        </Row>
+        <Row
+          label="Quality"
+          hint="Fraction of the screen's pixels rendered. Lower uses less GPU and battery."
+        >
+          <Seg
+            label="Quality"
+            value={String(s.vizQuality) as "0.5" | "0.75" | "1"}
+            options={[
+              ["0.5", "Low"],
+              ["0.75", "Medium"],
+              ["1", "High"],
+            ]}
+            onChange={(v) => set("vizQuality", Number(v) as 0.5 | 0.75 | 1)}
+          />
+        </Row>
+        <Row label="Show preset name" hint="Briefly, whenever the preset changes.">
+          <Toggle
+            label="Show preset name"
+            on={s.vizShowName}
+            onChange={(v) => set("vizShowName", v)}
+          />
+        </Row>
+      </Section>
+      <Section title="Presets">
+        <Row
+          label="Favourites only"
+          hint={`${s.vizFavorites.length} favourite${s.vizFavorites.length === 1 ? "" : "s"} — press F while a preset is showing.`}
+        >
+          <Toggle
+            label="Favourites only"
+            on={s.vizFavoritesOnly}
+            onChange={(v) => set("vizFavoritesOnly", v)}
+          />
+        </Row>
+        <Row
+          label="Hidden presets"
+          hint={`${s.vizHidden.length} hidden — press X to hide one you don't like.`}
+        >
+          <button
+            className="btn ghost"
+            disabled={s.vizHidden.length === 0}
+            onClick={() => set("vizHidden", [])}
+          >
+            Restore all
+          </button>
+        </Row>
+      </Section>
+      <Section title="Keys">
+        <div className="set-keys">
+          {keys.map(([k, d]) => (
+            <div key={k} className="set-keys__row">
+              <kbd>{k}</kbd>
+              <span>{d}</span>
+            </div>
+          ))}
+        </div>
       </Section>
     </>
   );
@@ -319,8 +463,8 @@ function AnalyzerSection() {
 function SignalHint() {
   return (
     <>
-      Bit-perfect is reported only when volume is at 100%, EQ is flat or off, ReplayGain is off, and
-      the device accepted the file's sample rate. Samples are decoded to 32-bit float, which is
+      Bit-perfect is reported only when volume is at 100%, EQ is flat or off, normalization is off,
+      and the device accepted the file's sample rate. Samples are decoded to 32-bit float, which is
       exact for 16- and 24-bit sources. Exclusive (hog) mode is not used, so other apps and macOS
       system sounds can still mix in.
     </>
@@ -702,9 +846,9 @@ function AboutTab() {
         <div className="set-about__brand">EKO</div>
         <div className="set-about__ver">Version {version || "—"}</div>
         <p>
-          A native macOS music player for local files and Navidrome / OpenSubsonic servers. Audio is
-          decoded in Rust (Symphonia) and played through CoreAudio on macOS (at the file's own
-          sample rate whenever the device supports it) or WASAPI on Windows.
+          A native music player for macOS and Windows, for local files and Navidrome / OpenSubsonic
+          servers. Audio is decoded in Rust (Symphonia) and played through CoreAudio on macOS or
+          WASAPI on Windows, at the file&apos;s own sample rate whenever the device supports it.
         </p>
         <p className="set-note">Plays FLAC, ALAC, AAC/M4A, MP3, WAV, AIFF, Ogg Vorbis and CAF.</p>
         <p className="set-note">
@@ -712,9 +856,9 @@ function AboutTab() {
         </p>
         <button
           className="set-link"
-          onClick={() => void openUrl("https://github.com/reactivepixels/eko").catch(() => {})}
+          onClick={() => void openUrl("https://github.com/Kindnetteth/Better-EKO").catch(() => {})}
         >
-          Original project on GitHub
+          Better EKO on GitHub
         </button>
       </div>
       {UPDATER_ENABLED && (
@@ -779,6 +923,8 @@ export function SettingsPanel() {
           <div className="set-scroll">
             {tab === "general" && <GeneralTab />}
             {tab === "audio" && <AudioTab />}
+            {tab === "meters" && <AnalyzerSection />}
+            {tab === "visualizer" && <VisualizerTab />}
             {tab === "library" && <LibraryTab />}
             {tab === "playback" && <PlaybackTab />}
             {tab === "server" && <ServerTab />}

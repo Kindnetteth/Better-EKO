@@ -1158,3 +1158,327 @@ button.np-art:hover {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* Repeat-one badge on the repeat button */
+.tbtn {
+  position: relative;
+}
+.repeat-one {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: 700 8.5px/12px var(--mono);
+  text-align: center;
+  pointer-events: none;
+}
+
+/* ── MilkDrop visualizer overlay ─────────────────────────────────────── */
+.mdv {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: #000;
+  cursor: none;
+}
+.mdv.mdv--controls {
+  cursor: default;
+}
+.mdv-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mdv-name {
+  position: absolute;
+  left: 24px;
+  bottom: 84px;
+  max-width: 70%;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: rgba(255, 255, 255, 0.92);
+  font: 600 12.5px/1.35 var(--font);
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 0.35s,
+    transform 0.35s;
+  pointer-events: none;
+}
+.mdv-name.show {
+  opacity: 1;
+  transform: none;
+}
+.mdv-star {
+  color: #ffd25e;
+  margin-right: 6px;
+}
+.mdv-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 8px);
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  transition:
+    opacity 0.25s,
+    transform 0.25s;
+  pointer-events: none;
+}
+.mdv--controls .mdv-bar {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+.mdv-btn {
+  width: 38px;
+  height: 34px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font: 600 16px/1 var(--font);
+  cursor: pointer;
+}
+.mdv-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.mdv-btn.on {
+  color: #ffd25e;
+}
+.mdv-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.7);
+  font: 500 13px var(--font);
+}
+
+/* Settings ▸ keybind list */
+.set-keys {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+.set-keys__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.set-keys kbd {
+  min-width: 110px;
+  font: 600 11px var(--mono);
+  color: var(--ink);
+  padding: 3px 8px;
+  border-radius: 6px;
+  box-shadow: var(--in);
+  text-align: center;
+}
+
+/* Signal-path seal explanation */
+.sigpath .sp-seal {
+  position: relative;
+  cursor: pointer;
+}
+.sp-why {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  z-index: 60;
+  width: 320px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  box-shadow: var(--lift);
+  display: grid;
+  gap: 10px;
+  text-align: left;
+  cursor: default;
+}
+.sp-why__item b {
+  display: block;
+  font-size: 12px;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+.sp-why__item span {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+/* ── Simple Now Playing (redesign) ───────────────────────────────────── */
+.np-simple {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 28px 24px;
+  overflow: hidden;
+  isolation: isolate;
+}
+.np-simple__bg {
+  position: absolute;
+  inset: -12%;
+  z-index: -1;
+  filter: blur(70px) saturate(1.4);
+  opacity: 0.38;
+  pointer-events: none;
+}
+.np-simple__bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+[data-theme="light"] .np-simple__bg {
+  opacity: 0.28;
+}
+.np-simple__body {
+  display: flex;
+  align-items: center;
+  gap: clamp(28px, 4vw, 56px);
+  max-width: 1040px;
+  width: 100%;
+}
+.np-simple .np-art.np-art--big {
+  width: min(400px, 48vh, 42vw);
+  flex: 0 0 auto;
+}
+.np-simple__info {
+  flex: 1;
+  min-width: 0;
+  align-items: flex-start;
+  text-align: left;
+  gap: 10px;
+  max-width: 520px;
+}
+.np-simple .np-title {
+  font-size: clamp(26px, 3.2vw, 38px);
+  line-height: 1.1;
+  letter-spacing: -0.4px;
+}
+.np-simple .np-sub {
+  font-size: 15px;
+}
+.np-simple .np-meta {
+  justify-content: flex-start;
+}
+.np-prog {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 10px 0 4px;
+  font: 500 11px var(--mono);
+  color: var(--ink-3);
+}
+.np-prog__track {
+  position: relative;
+  flex: 1;
+  height: 16px;
+  cursor: pointer;
+  touch-action: none;
+}
+.np-prog__track::before,
+.np-prog__fill {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+}
+.np-prog__track::before {
+  right: 0;
+  background: rgba(127, 127, 127, 0.25);
+}
+.np-prog__fill {
+  background: var(--accent);
+}
+.np-prog__track:hover .np-prog__fill,
+.np-prog__track:hover::before {
+  height: 6px;
+  margin-top: -3px;
+}
+/* Narrow windows: stack, centred. */
+@media (max-width: 1080px) {
+  .np-simple__body {
+    flex-direction: column;
+    text-align: center;
+  }
+  .np-simple__info {
+    align-items: center;
+    text-align: center;
+  }
+  .np-simple .np-meta {
+    justify-content: center;
+  }
+}
+
+/* Switching between the full and simple view: a short fade-and-settle. */
+@keyframes np-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.np-anim {
+  animation: np-in 0.26s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-anim {
+    animation: none;
+  }
+}
+
+/* ── Compact (mini) player ───────────────────────────────────────────────
+   The mini window is transparent with no system shadow (that shadow followed the square
+   window frame and showed as dark corners around the rounded card); the card draws its own
+   hairline edge instead. Tracks without art get the default cover. */
+.capp.mini-rounded {
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.28);
+}
+.capp .cart,
+.capp[data-theme] .cart {
+  position: relative;
+  background-color: var(--art-bg);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-opacity='0.55' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18V5l12-2v13'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Ccircle cx='18' cy='16' r='3'/%3E%3C/svg%3E"),
+    radial-gradient(120% 120% at 20% 10%, rgba(var(--accent-rgb), 0.38), transparent 60%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0.18));
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size:
+    36% 36%,
+    100% 100%,
+    100% 100%;
+}
+.capp .cart img {
+  position: relative;
+  z-index: 1;
+}

@@ -16,7 +16,7 @@ export interface HistoryEntry {
   /** Epoch ms when playback of this event started. */
   playedAt: number;
   track: Track;
-  /** Consecutive plays folded into this entry (repeat / replaying the same track). */
+  /** How many times this song has been played (it appears once, at its latest play). */
   plays?: number;
 }
 
@@ -34,13 +34,26 @@ function load(): HistoryEntry[] {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "[]");
     if (!Array.isArray(raw)) return [];
-    return raw.filter(
-      (e): e is HistoryEntry =>
-        e && typeof e.id === "string" && typeof e.playedAt === "number" && e.track?.id,
+    return dedupe(
+      raw.filter(
+        (e): e is HistoryEntry =>
+          e && typeof e.id === "string" && typeof e.playedAt === "number" && e.track?.id,
+      ),
     );
   } catch {
     return [];
   }
+}
+
+/** Merge older duplicate entries of the same song into its newest one (summing plays). */
+function dedupe(list: HistoryEntry[]): HistoryEntry[] {
+  const out: HistoryEntry[] = [];
+  for (const e of list) {
+    const j = out.findIndex((o) => sameTrack(o.track, e.track));
+    if (j >= 0) out[j] = { ...out[j], plays: (out[j].plays ?? 1) + (e.plays ?? 1) };
+    else out.push(e);
+  }
+  return out;
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -83,10 +96,17 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
   missing: new Set(),
 
   record: (track) => {
-    const [top, ...rest] = get().entries;
-    // Back-to-back plays of the same track fold into one entry (newest time, ×N).
-    if (top && sameTrack(top.track, track)) {
-      const entries = [{ ...top, playedAt: Date.now(), plays: (top.plays ?? 1) + 1 }, ...rest];
+    // One entry per song: playing it again moves it to the top with the new time and
+    // play count, instead of listing the same file over and over.
+    const all = get().entries;
+    const i = all.findIndex((e) => sameTrack(e.track, track));
+    if (i >= 0) {
+      const prev = all[i];
+      const entries = [
+        { ...prev, track: snapshot(track), playedAt: Date.now(), plays: (prev.plays ?? 1) + 1 },
+        ...all.slice(0, i),
+        ...all.slice(i + 1),
+      ];
       set({ entries });
       save(entries);
       return;

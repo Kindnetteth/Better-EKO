@@ -19,6 +19,14 @@ export function withQids(tracks: Track[]): Track[] {
  * A server track travels as its id and server, never its signed URL. The engine mints the
  * URL when the track starts (see `eko_core::player::ItemMedia`).
  */
+/** Gains the engine should apply to a track (normalization). Set by `audio/normalize.ts`;
+ *  by default the track's own tags are sent unchanged. */
+export type GainResolver = (t: Track) => QueueItem["rg"];
+let gainResolver: GainResolver | null = null;
+export function setGainResolver(fn: GainResolver | null) {
+  gainResolver = fn;
+}
+
 export function toQueueItem(t: Track): QueueItem {
   return {
     uid: t.qid ?? t.id,
@@ -30,11 +38,13 @@ export function toQueueItem(t: Track): QueueItem {
     album: t.album ?? "",
     durationMs: Math.max(0, Math.round((t.duration || 0) * 1000)),
     coverUrl: t.coverUrl ?? "",
-    rg: {
-      trackGain: t.rgTrackGain ?? null,
-      trackPeak: t.rgTrackPeak ?? null,
-      albumGain: t.rgAlbumGain ?? null,
-      albumPeak: t.rgAlbumPeak ?? null,
-    },
+    rg: gainResolver
+      ? gainResolver(t)
+      : {
+          trackGain: t.rgTrackGain ?? null,
+          trackPeak: t.rgTrackPeak ?? null,
+          albumGain: t.rgAlbumGain ?? null,
+          albumPeak: t.rgAlbumPeak ?? null,
+        },
   };
 }

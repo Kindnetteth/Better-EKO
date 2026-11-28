@@ -228,12 +228,12 @@ const MAX_CH: usize = 8;
 #[cfg(not(feature = "pro"))]
 const MAX_BAND_STATE: usize = crate::peq::MAX_PEQ_STAGES;
 #[cfg(feature = "pro")]
-const MAX_BAND_STATE: usize =
-    if crate::pro::param_eq::MAX_PARAM_BANDS > crate::peq::MAX_PEQ_STAGES {
-        crate::pro::param_eq::MAX_PARAM_BANDS
-    } else {
-        crate::peq::MAX_PEQ_STAGES
-    };
+const MAX_BAND_STATE: usize = if crate::pro::param_eq::MAX_PARAM_BANDS > crate::peq::MAX_PEQ_STAGES
+{
+    crate::pro::param_eq::MAX_PARAM_BANDS
+} else {
+    crate::peq::MAX_PEQ_STAGES
+};
 
 /// Snapshot of the EQ parameters written by `engine_set_eq` and read by the cpal
 /// callback. Cloned in full each time the callback enters the DSP path.
@@ -313,6 +313,9 @@ struct DspSnapshot {
     parametric: crate::pro::param_eq::ParamEqParams,
     /// Advanced (parametric) EQ — free.
     advanced: crate::peq::PeqParams,
+    /// Gentle soft clipper on the processed path (only ever touches samples above
+    /// `SOFT_CLIP_KNEE`; the bit-perfect path is never clipped).
+    soft_clip: bool,
 }
 
 impl DspSnapshot {
@@ -550,6 +553,7 @@ struct Settings {
     #[cfg(feature = "pro")]
     param_eq: crate::pro::param_eq::ParamEqParams,
     advanced: crate::peq::PeqParams,
+    soft_clip: bool,
     eq_mode: EqMode,
     /// Output gain from the volume dial, already squared.
     vol_gain: f32,
@@ -562,6 +566,7 @@ impl Default for Settings {
             #[cfg(feature = "pro")]
             param_eq: crate::pro::param_eq::ParamEqParams::default(),
             advanced: crate::peq::PeqParams::default(),
+            soft_clip: true,
             eq_mode: EqMode::default(),
             vol_gain: 1.0,
         }
@@ -577,6 +582,7 @@ impl Settings {
             #[cfg(feature = "pro")]
             parametric: self.param_eq.clone(),
             advanced: self.advanced.clone(),
+            soft_clip: self.soft_clip,
         }
     }
 }
@@ -752,6 +758,30 @@ fn pick_config(
 
 /// FFT a window of the currently-playing audio into 32 log-spaced band magnitudes.
 #[allow(clippy::needless_range_loop)]
+/// Fade length for start / pause / resume / seek (seconds). Short enough to feel instant,
+/// long enough that no transport action clicks.
+const FADE_SECS: f32 = 0.006;
+/// Time constant of the volume / ReplayGain smoothing (seconds).
+const GAIN_SMOOTH_SECS: f32 = 0.010;
+/// Soft clipper knee (linear, ≈ −0.45 dBFS). Samples below it are never touched.
+const SOFT_CLIP_KNEE: f32 = 0.95;
+
+/// Soft clipper: identity up to the knee, then a tanh curve that approaches but never
+/// exceeds full scale — boosted peaks round off instead of hard-clipping in the DAC.
+#[inline]
+fn soft_clip_sample(x: f32) -> f32 {
+    let a = x.abs();
+    if a <= SOFT_CLIP_KNEE {
+        return x;
+    }
+    let room = 1.0 - SOFT_CLIP_KNEE;
+    let y = SOFT_CLIP_KNEE + room * ((a - SOFT_CLIP_KNEE) / room).tanh();
+    y.copysign(x)
+}
+
+/// Frames per channel in the visualizer waveform snapshot.
+pub const WAVE_FRAMES: usize = 1024;
+
 /// How long a poll keeps the optional analysis running (ms).
 const WANT_MS: u64 = 1500;
 
@@ -828,9 +858,8 @@ fn analyze(
             &shared.seg_starts.lock().unwrap(),
             shared.pos.load(Ordering::Relaxed),
         );
-        let m = meters.get_or_insert_with(|| {
-            crate::meters::Meters::new(rate, ch, shared.tap.written())
-        });
+        let m = meters
+            .get_or_insert_with(|| crate::meters::Meters::new(rate, ch, shared.tap.written()));
         if m.segment != seg {
             m.segment = seg;
             m.reset_track();
@@ -887,8 +916,7 @@ fn analyze(
     }
     let df = rate / FFT_N as f32;
     let hi = SPEC_HI_HZ.min(rate * 0.5);
-    *shared.spectrum.lock().unwrap() =
-        band_levels_db(&power, df, SPEC_LO_HZ, hi, SPEC_BANDS);
+    *shared.spectrum.lock().unwrap() = band_levels_db(&power, df, SPEC_LO_HZ, hi, SPEC_BANDS);
 
     let ratio = (hi / SPEC_LO_HZ).ln();
     let legacy = band_levels_db(&power, df, SPEC_LO_HZ, hi, N_BANDS)
@@ -1244,13 +1272,22 @@ fn decode_and_play(
     // same array serves the graphic EQ (free) and the parametric EQ (pro).
     // Owned entirely by the audio thread — never shared, never locked.
     let mut band_state = [[(0.0f32, 0.0f32); MAX_CH]; MAX_BAND_STATE];
+    // Click-free transport: a short fade envelope for start / pause / resume / seek, and
+    // smoothed gains so volume drags and ReplayGain changes never step mid-waveform.
+    let fade_step = 1.0 / (FADE_SECS * out_rate as f32);
+    let smooth = 1.0 - (-1.0 / (GAIN_SMOOTH_SECS * out_rate as f32)).exp();
+    let mut env = 0.0f32; // 0 = silent, 1 = full; sessions fade in
+    let mut g_vol = f32::from_bits(shared.vol.load(Ordering::SeqCst));
+    let mut g_rg = f32::from_bits(shared.rg_gain.load(Ordering::SeqCst));
+    let mut last_p = usize::MAX;
     let alive = OutputAlive::new();
     let stream = device.build_output_stream(
         &config,
         move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
             // Owned by the callback: it is released only with the audio unit.
             let _alive = &alive;
-            if cb.paused.load(Ordering::Relaxed) {
+            let paused = cb.paused.load(Ordering::Relaxed);
+            if paused && env <= 0.0 {
                 data.iter_mut().for_each(|s| *s = 0.0);
                 return;
             }
@@ -1295,6 +1332,12 @@ fn decode_and_play(
             let buf = cb.samples.lock().unwrap_or_else(|e| e.into_inner());
             let len = buf.len();
             let mut p = cb.pos.load(Ordering::Relaxed);
+            if last_p != usize::MAX && p != last_p {
+                // The playhead jumped (a seek): fade in from silence rather than splicing
+                // two unrelated points of the waveform together.
+                env = 0.0;
+            }
+            let soft_clip = dsp.soft_clip;
             // Metering tap: what is output, after EQ and ReplayGain, before the volume
             // slider. Relaxed atomic stores only — nothing here can block.
             let tap = &cb.tap;
@@ -1308,8 +1351,30 @@ fn decode_and_play(
                     rg_switch_at = usize::MAX;
                     bit_perfect = is_bitperfect(eq_active, vol, rg);
                 }
+                // Fade envelope (pause fades out over FADE_SECS, then the callback idles).
+                if paused {
+                    env -= fade_step;
+                    if env <= 0.0 {
+                        env = 0.0;
+                        frame.iter_mut().for_each(|s| *s = 0.0);
+                        continue;
+                    }
+                } else if env < 1.0 {
+                    env = (env + fade_step).min(1.0);
+                }
+                // Smoothed gains: converge on the targets within ~10 ms.
+                g_vol += (vol - g_vol) * smooth;
+                g_rg += (rg - g_rg) * smooth;
+                if (g_vol - vol).abs() < 1e-6 {
+                    g_vol = vol;
+                }
+                if (g_rg - rg).abs() < 1e-6 {
+                    g_rg = rg;
+                }
+                // Untouched samples only when nothing is ramping.
+                let steady = env >= 1.0 && g_vol == vol && g_rg == rg;
                 if p + out_ch <= len {
-                    if bit_perfect {
+                    if bit_perfect && steady {
                         frame.copy_from_slice(&buf[p..p + out_ch]);
                         for &v in frame.iter() {
                             tap.put(t, v);
@@ -1325,7 +1390,7 @@ fn decode_and_play(
                                     x = coeffs[b].process(&mut band_state[b][cc], x);
                                 }
                             }
-                            let mut y = x * rg;
+                            let mut y = x * g_rg;
                             if !y.is_finite() {
                                 // A filter blew up: output silence for this sample and clear
                                 // the EQ state so it recovers instead of staying NaN.
@@ -1334,7 +1399,11 @@ fn decode_and_play(
                             }
                             tap.put(t, y);
                             t += 1;
-                            frame[c] = y * vol;
+                            let mut o = y * g_vol * env;
+                            if soft_clip && o.abs() > SOFT_CLIP_KNEE {
+                                o = soft_clip_sample(o);
+                            }
+                            frame[c] = o;
                         }
                     }
                     p += out_ch;
@@ -1348,6 +1417,7 @@ fn decode_and_play(
             }
             tap.commit(t);
             cb.pos.store(p, Ordering::Relaxed);
+            last_p = p;
             drop(buf);
             if p >= len && cb.done.load(Ordering::Relaxed) {
                 cb.playing.store(false, Ordering::Relaxed);
@@ -1842,6 +1912,12 @@ impl Engine {
     }
 
     /// Switch which EQ mode is routed to the DSP path.
+    /// Turn the output soft clipper on or off.
+    pub fn set_soft_clip(&self, on: bool) {
+        self.settings.lock().unwrap().soft_clip = on;
+        self.publish_dsp();
+    }
+
     pub fn set_eq_mode(&self, mode: EqMode) {
         self.settings.lock().unwrap().eq_mode = mode;
         self.publish_dsp();
@@ -1927,7 +2003,8 @@ impl Engine {
         guard
             .as_ref()
             .map(|sh| {
-                sh.want_spectrum_until.store(now_ms() + WANT_MS, Ordering::Relaxed);
+                sh.want_spectrum_until
+                    .store(now_ms() + WANT_MS, Ordering::Relaxed);
                 sh.spectrum.lock().unwrap().clone()
             })
             .unwrap_or_default()
@@ -1940,10 +2017,39 @@ impl Engine {
         guard
             .as_ref()
             .map(|sh| {
-                sh.want_meters_until.store(now_ms() + WANT_MS, Ordering::Relaxed);
+                sh.want_meters_until
+                    .store(now_ms() + WANT_MS, Ordering::Relaxed);
                 sh.meters.lock().unwrap().frame_since(since)
             })
             .unwrap_or_default()
+    }
+
+    /// The last `WAVE_FRAMES` frames the output played, as unsigned bytes centred on 128 —
+    /// `[mono…, left…, right…]` — the time-domain format MilkDrop-style visualizers read.
+    /// Silence (all 128) with no session.
+    pub fn waveform_u8(&self) -> Vec<u8> {
+        let mut out = vec![128u8; WAVE_FRAMES * 3];
+        let guard = self.shared.0.lock().unwrap();
+        let Some(sh) = guard.as_ref() else {
+            return out;
+        };
+        let ch = (sh.channels.load(Ordering::Relaxed) as usize).max(1);
+        let end = sh.tap.written();
+        let end = end - end % ch;
+        if end < WAVE_FRAMES * ch {
+            return out;
+        }
+        let mut buf = Vec::with_capacity(WAVE_FRAMES * ch);
+        sh.tap.read(end - WAVE_FRAMES * ch, end, &mut buf);
+        let to_u8 = |x: f32| (x.clamp(-1.0, 1.0) * 127.0 + 128.0).round() as u8;
+        for (i, fr) in buf.chunks_exact(ch).take(WAVE_FRAMES).enumerate() {
+            let l = fr[0];
+            let r = if ch > 1 { fr[1] } else { l };
+            out[i] = to_u8(0.5 * (l + r));
+            out[WAVE_FRAMES + i] = to_u8(l);
+            out[2 * WAVE_FRAMES + i] = to_u8(r);
+        }
+        out
     }
 
     pub fn bands(&self) -> Vec<f32> {
@@ -1951,7 +2057,8 @@ impl Engine {
         guard
             .as_ref()
             .map(|sh| {
-                sh.want_spectrum_until.store(now_ms() + WANT_MS, Ordering::Relaxed);
+                sh.want_spectrum_until
+                    .store(now_ms() + WANT_MS, Ordering::Relaxed);
                 sh.bands.lock().unwrap().clone()
             })
             .unwrap_or_default()
@@ -2190,6 +2297,21 @@ mod tests {
     }
 
     #[test]
+    fn soft_clip_leaves_normal_levels_alone_and_never_exceeds_full_scale() {
+        for x in [0.0f32, 0.3, -0.7, 0.94, -0.95] {
+            assert_eq!(soft_clip_sample(x), x);
+        }
+        let mut prev = 0.0;
+        for i in 0..400 {
+            let x = 0.95 + i as f32 * 0.01; // up to +12 dB over
+            let y = soft_clip_sample(x);
+            assert!(y <= 1.0 && y >= prev, "x {x} -> {y}");
+            assert_eq!(soft_clip_sample(-x), -y);
+            prev = y;
+        }
+    }
+
+    #[test]
     fn analyzer_bands_read_a_tone_at_its_level_and_frequency() {
         // A -6 dBFS 1 kHz sine through the same window/FFT/scaling as `analyze`.
         let rate = 48_000.0f32;
@@ -2198,12 +2320,26 @@ mod tests {
         let win = hann();
         let amp = 0.5f32;
         let mut buf: Vec<Complex<f32>> = (0..FFT_N)
-            .map(|i| Complex::new(amp * (2.0 * PI * 1000.0 * i as f32 / rate).sin() * win[i], 0.0))
+            .map(|i| {
+                Complex::new(
+                    amp * (2.0 * PI * 1000.0 * i as f32 / rate).sin() * win[i],
+                    0.0,
+                )
+            })
             .collect();
         fft.process(&mut buf);
         let scale = 16.0 / (FFT_N as f32 * FFT_N as f32);
-        let power: Vec<f32> = buf[..=FFT_N / 2].iter().map(|c| c.norm_sqr() * scale).collect();
-        let db = band_levels_db(&power, rate / FFT_N as f32, SPEC_LO_HZ, SPEC_HI_HZ, SPEC_BANDS);
+        let power: Vec<f32> = buf[..=FFT_N / 2]
+            .iter()
+            .map(|c| c.norm_sqr() * scale)
+            .collect();
+        let db = band_levels_db(
+            &power,
+            rate / FFT_N as f32,
+            SPEC_LO_HZ,
+            SPEC_HI_HZ,
+            SPEC_BANDS,
+        );
         let (loudest, level) = db
             .iter()
             .enumerate()
@@ -2213,7 +2349,10 @@ mod tests {
         let ratio = (SPEC_HI_HZ / SPEC_LO_HZ).ln();
         let f0 = SPEC_LO_HZ * (ratio * loudest as f32 / SPEC_BANDS as f32).exp();
         let f1 = SPEC_LO_HZ * (ratio * (loudest as f32 + 1.0) / SPEC_BANDS as f32).exp();
-        assert!(f0 <= 1000.0 && 1000.0 < f1 * 1.05, "tone landed in {f0}..{f1} Hz");
+        assert!(
+            f0 <= 1000.0 && 1000.0 < f1 * 1.05,
+            "tone landed in {f0}..{f1} Hz"
+        );
         // Hann scalloping is at most ~1.4 dB.
         assert!((level - -6.02).abs() < 1.6, "level {level} dBFS");
         // Far-away bands are far down (window sidelobes).
@@ -2223,7 +2362,13 @@ mod tests {
         for (k, p) in low.iter_mut().enumerate() {
             *p = k as f32; // a ramp, so interpolation shows
         }
-        let lowdb = band_levels_db(&low, rate / FFT_N as f32, SPEC_LO_HZ, SPEC_HI_HZ, SPEC_BANDS);
+        let lowdb = band_levels_db(
+            &low,
+            rate / FFT_N as f32,
+            SPEC_LO_HZ,
+            SPEC_HI_HZ,
+            SPEC_BANDS,
+        );
         assert!(lowdb[0] < lowdb[3] && lowdb[3] < lowdb[6]);
     }
 
@@ -2239,8 +2384,15 @@ mod tests {
             out.extend(rs.process(chunk));
         }
         let expected = total_in as f64 * 48_000.0 / 44_100.0;
-        assert!((out.len() as f64 - expected).abs() < 3.0, "len={} expected={expected}", out.len());
-        let max_jump = out.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        assert!(
+            (out.len() as f64 - expected).abs() < 3.0,
+            "len={} expected={expected}",
+            out.len()
+        );
+        let max_jump = out
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0f32, f32::max);
         assert!(max_jump < 0.02, "discontinuity {max_jump}");
     }
 
@@ -2399,6 +2551,7 @@ mod tests {
             #[cfg(feature = "pro")]
             parametric: crate::pro::param_eq::ParamEqParams::default(),
             advanced: crate::peq::PeqParams::default(),
+            soft_clip: true,
         };
         input.write(active_snap);
 

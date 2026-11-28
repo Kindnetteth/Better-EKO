@@ -182,6 +182,18 @@ pub fn engine_meters(engine: tauri::State<Engine>, since: u64) -> eko_core::mete
     engine.meters(since)
 }
 
+/// Waveform snapshot for the visualizer (binary: 1024 mono, 1024 left, 1024 right bytes).
+#[tauri::command]
+pub fn engine_waveform(engine: tauri::State<Engine>) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(engine.waveform_u8())
+}
+
+/// Turn the output soft clipper on or off.
+#[tauri::command]
+pub fn engine_set_soft_clip(engine: tauri::State<Engine>, on: bool) {
+    engine.set_soft_clip(on);
+}
+
 /// Set the Advanced (parametric) EQ bands (used when the EQ mode is `advanced`).
 #[tauri::command]
 pub fn engine_set_advanced_eq(engine: tauri::State<Engine>, params: eko_core::peq::PeqParams) {

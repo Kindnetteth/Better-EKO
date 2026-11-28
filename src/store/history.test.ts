@@ -88,7 +88,7 @@ describe("listening history", () => {
     expect(useHistoryStore.getState().entries).toHaveLength(0);
   });
 
-  it("folds back-to-back replays of the same track into one entry", async () => {
+  it("keeps one entry per song, newest play first", async () => {
     usePlayerStore.getState().setQueue([track("one"), track("two")], false);
     await usePlayerStore.getState().playAt(0);
     await usePlayerStore.getState().playAt(0);
@@ -96,10 +96,12 @@ describe("listening history", () => {
     expect(e).toHaveLength(1);
     expect(e[0].plays).toBe(2);
     // After something else, the same track is a new listen again.
+    // Playing it again later moves its single entry to the top (no duplicate rows).
     await usePlayerStore.getState().playAt(1);
     await usePlayerStore.getState().playAt(0);
     e = useHistoryStore.getState().entries;
-    expect(e.map((x) => x.track.title)).toEqual(["one", "two", "one"]);
+    expect(e.map((x) => x.track.title)).toEqual(["one", "two"]);
+    expect(e[0].plays).toBe(3);
   });
 
   it("records a repeat-one loop back to the start", () => {

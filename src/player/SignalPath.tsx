@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { usePlayerStore } from "../store/usePlayerStore";
+import { isMac } from "../lib/platform";
 import { useSignalPath } from "../hooks/useSignalPath";
 
 /**
@@ -11,6 +13,8 @@ export function SignalPath() {
   const sp = useSignalPath();
   const [open, setOpen] = useState(false);
   const [rgOpen, setRgOpen] = useState(false);
+  const [whyOpen, setWhyOpen] = useState(false);
+  const volume = usePlayerStore((s) => (s.muted ? 0 : s.volume));
 
   if (!sp.active) return null;
 
@@ -97,16 +101,16 @@ export function SignalPath() {
       <div
         className="sp-node sp-rg"
         onClick={() => setRgOpen((v) => !v)}
-        title="ReplayGain — volume normalisation (off keeps the bit-perfect path)"
+        title="Volume normalization (off keeps the bit-perfect path)"
         role="button"
         tabIndex={0}
-        aria-label={`ReplayGain: ${sp.rgLabel}`}
+        aria-label={`Normalization: ${sp.rgLabel}`}
         aria-expanded={rgOpen}
         aria-haspopup="listbox"
         onKeyDown={(e) => (e.key === "Enter" || e.key === " " ? setRgOpen((v) => !v) : undefined)}
       >
         <span className="sp-k">
-          RG{" "}
+          NORM{" "}
           <span className="sp-caret" aria-hidden="true">
             ▾
           </span>
@@ -132,19 +136,27 @@ export function SignalPath() {
                 className={`mi${sp.replayGainMode === "track" ? " on" : ""}`}
                 onClick={() => pickRg("track")}
               >
-                Track
+                Per song
               </div>
               <div
                 className={`mi${sp.replayGainMode === "album" ? " on" : ""}`}
                 onClick={() => pickRg("album")}
               >
-                Album
+                Per album
               </div>
             </div>
           </>
         )}
       </div>
-      <div className="sp-seal">
+      <div
+        className="sp-seal"
+        role="button"
+        tabIndex={0}
+        title="What does this mean?"
+        aria-expanded={whyOpen}
+        onClick={() => setWhyOpen((v) => !v)}
+        onKeyDown={(e) => (e.key === "Enter" || e.key === " " ? setWhyOpen((v) => !v) : undefined)}
+      >
         <span className="sp-ring">
           {sp.pure ? (
             <svg
@@ -172,7 +184,73 @@ export function SignalPath() {
           )}
         </span>
         <span className="sp-seal-lab">{sp.sealLabel}</span>
+        {whyOpen && (
+          <>
+            <div
+              className="backdrop"
+              onClick={(e) => {
+                e.stopPropagation();
+                setWhyOpen(false);
+              }}
+            />
+            <div className="sp-why" onClick={(e) => e.stopPropagation()}>
+              {explainSeal(sp, volume)}
+            </div>
+          </>
+        )}
       </div>
     </div>
+  );
+}
+
+const kHz = (n?: number) => (n ? `${(n / 1000).toFixed(n % 1000 ? 1 : 0)} kHz` : "?");
+
+/** Plain-language explanation of the seal: what's touching the sound, and how to avoid it. */
+function explainSeal(sp: ReturnType<typeof useSignalPath>, volume: number) {
+  const dev = sp.info?.device ?? "your output";
+  const items: { t: string; d: string }[] = [];
+  if (sp.pure)
+    items.push({
+      t: "Bit-perfect",
+      d: `Every sample reaches ${dev} exactly as it was decoded: volume at 100%, EQ off or flat, normalization off, and the device running at the file's own rate (${kHz(sp.info?.srcRate)}).`,
+    });
+  if (sp.resampled)
+    items.push({
+      t: "Resampled",
+      d: isMac
+        ? `The file is ${kHz(sp.info?.srcRate)} but ${dev} runs at ${kHz(sp.info?.rate)}, so EKO converts it. The device doesn't offer ${kHz(sp.info?.srcRate)} (Bluetooth and many built-in outputs are fixed at 48 kHz). A USB DAC usually supports every rate.`
+        : `The file is ${kHz(sp.info?.srcRate)} but Windows mixes everything at ${kHz(sp.info?.rate)}. Set ${dev} to ${kHz(sp.info?.srcRate)} in Sound settings ▸ your device ▸ Properties ▸ Format to play it untouched.`,
+    });
+  if (sp.osResampled)
+    items.push({
+      t: "Resampled by the system",
+      d: `EKO sends ${kHz(sp.info?.rate)}, but the device reports ${kHz(sp.info?.devRate)}, so the operating system converts it. Another app may be holding the device at that rate.`,
+    });
+  if (sp.eqActive)
+    items.push({
+      t: "EQ",
+      d: "The equalizer is shaping the sound. Turn it off (or flatten it) for an untouched signal.",
+    });
+  if (sp.attenuated)
+    items.push({
+      t: "Volume",
+      d: `EKO's volume is at ${Math.round(volume * 100)}%. Digital volume scales every sample; for bit-perfect playback keep EKO at 100% and set the level on your DAC, amp or system volume.`,
+    });
+  if (sp.rgActive)
+    items.push({
+      t: "Normalized",
+      d: `${sp.rgLabel}. EKO is adjusting the level to your loudness target (Settings ▸ Audio). Turn normalization off for an untouched signal.`,
+    });
+  if (!items.length)
+    items.push({ t: "Checking…", d: "EKO is confirming the signal path for this track." });
+  return (
+    <>
+      {items.map((i) => (
+        <div key={i.t} className="sp-why__item">
+          <b>{i.t}</b>
+          <span>{i.d}</span>
+        </div>
+      ))}
+    </>
   );
 }

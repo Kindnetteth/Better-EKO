@@ -1964,7 +1964,7 @@ mod tests {
             );
             assert_eq!(
                 terms[2].1,
-                seal.seal_label.contains("VOLUME") || seal.seal_label.contains("REPLAYGAIN"),
+                seal.seal_label.contains("VOLUME") || seal.seal_label.contains("NORMALIZED"),
                 "{bits:05b}: gain disagrees with {}",
                 seal.seal_label
             );

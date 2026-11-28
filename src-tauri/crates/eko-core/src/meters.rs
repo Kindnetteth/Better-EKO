@@ -100,14 +100,20 @@ impl Bq {
         let w = 2.0 * std::f64::consts::PI * f / fs;
         let (s, c) = w.sin_cos();
         let al = s / (2.0 * q);
-        Self::new([(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0], [1.0 + al, -2.0 * c, 1.0 - al])
+        Self::new(
+            [(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0],
+            [1.0 + al, -2.0 * c, 1.0 - al],
+        )
     }
     /// RBJ high-pass.
     fn hp(f: f64, q: f64, fs: f64) -> Self {
         let w = 2.0 * std::f64::consts::PI * f / fs;
         let (s, c) = w.sin_cos();
         let al = s / (2.0 * q);
-        Self::new([(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0], [1.0 + al, -2.0 * c, 1.0 - al])
+        Self::new(
+            [(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0],
+            [1.0 + al, -2.0 * c, 1.0 - al],
+        )
     }
     #[inline]
     fn run(&mut self, x: f64) -> f64 {
@@ -131,7 +137,11 @@ fn k_weighting(fs: f64) -> (Bq, Bq) {
     let vb = vh.powf(0.4996667741545416);
     let a0 = 1.0 + k / q + k * k;
     let shelf = Bq::new(
-        [(vh + vb * k / q + k * k) / a0, 2.0 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0],
+        [
+            (vh + vb * k / q + k * k) / a0,
+            2.0 * (k * k - vh) / a0,
+            (vh - vb * k / q + k * k) / a0,
+        ],
         [1.0, 2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0],
     );
     // Stage 2: RLB high-pass.
@@ -139,7 +149,10 @@ fn k_weighting(fs: f64) -> (Bq, Bq) {
     let q = 0.5003270373238773;
     let k = (PI * f0 / fs).tan();
     let d = 1.0 + k / q + k * k;
-    let hp = Bq::new([1.0, -2.0, 1.0], [1.0, 2.0 * (k * k - 1.0) / d, (1.0 - k / q + k * k) / d]);
+    let hp = Bq::new(
+        [1.0, -2.0, 1.0],
+        [1.0, 2.0 * (k * k - 1.0) / d, (1.0 - k / q + k * k) / d],
+    );
     (shelf, hp)
 }
 
@@ -180,8 +193,8 @@ fn tp_coeffs() -> &'static [[f64; TP_TAPS]; TP_OS] {
             };
             // Blackman-Harris window keeps passband ripple well under 0.1 dB.
             let x = 2.0 * std::f64::consts::PI * i as f64 / (n as f64 - 1.0);
-            let w = 0.35875 - 0.48829 * x.cos() + 0.14128 * (2.0 * x).cos()
-                - 0.01168 * (3.0 * x).cos();
+            let w =
+                0.35875 - 0.48829 * x.cos() + 0.14128 * (2.0 * x).cos() - 0.01168 * (3.0 * x).cos();
             c[i % TP_OS][i / TP_OS] = sinc * w;
         }
         // Normalise each phase to unity DC gain.
@@ -522,7 +535,11 @@ impl Meters {
 
 /// Gated integrated loudness (BS.1770-4) from 400 ms block energies.
 fn integrated(blocks: &[f64]) -> Option<f64> {
-    let abs: Vec<f64> = blocks.iter().copied().filter(|&e| lufs(e) > -70.0).collect();
+    let abs: Vec<f64> = blocks
+        .iter()
+        .copied()
+        .filter(|&e| lufs(e) > -70.0)
+        .collect();
     if abs.is_empty() {
         return None;
     }
@@ -533,7 +550,11 @@ fn integrated(blocks: &[f64]) -> Option<f64> {
 
 /// Loudness range (EBU Tech 3342) from short-term energies.
 fn loudness_range(shorts: &[f64]) -> Option<f64> {
-    let abs: Vec<f64> = shorts.iter().copied().filter(|&e| lufs(e) > -70.0).collect();
+    let abs: Vec<f64> = shorts
+        .iter()
+        .copied()
+        .filter(|&e| lufs(e) > -70.0)
+        .collect();
     if abs.len() < 2 {
         return None;
     }
@@ -590,7 +611,11 @@ mod tests {
         assert!(f.lra.unwrap_or(0.0) < 0.5);
         assert!((f.correlation.unwrap() - 1.0).abs() < 1e-3);
         // Sample/true peak of the sine ≈ -23 dB.
-        assert!((f.true_peak_max[0] - -23.0).abs() < 0.2, "{:?}", f.true_peak_max);
+        assert!(
+            (f.true_peak_max[0] - -23.0).abs() < 0.2,
+            "{:?}",
+            f.true_peak_max
+        );
     }
 
     #[test]
@@ -602,7 +627,11 @@ mod tests {
             (v, v)
         };
         let f = run(s, 4.0, fs);
-        assert!((f.integrated.unwrap() - -23.0).abs() < 0.1, "{:?}", f.integrated);
+        assert!(
+            (f.integrated.unwrap() - -23.0).abs() < 0.1,
+            "{:?}",
+            f.integrated
+        );
     }
 
     #[test]
@@ -638,7 +667,9 @@ mod tests {
             let f = run(s, 1.0, fs);
             let n = f.columns.len() / COLUMN_FIELDS;
             let last = &f.columns[(n - 1) * COLUMN_FIELDS..n * COLUMN_FIELDS];
-            let loudest = (2..5).max_by(|&a, &b| last[a].partial_cmp(&last[b]).unwrap()).unwrap();
+            let loudest = (2..5)
+                .max_by(|&a, &b| last[a].partial_cmp(&last[b]).unwrap())
+                .unwrap();
             assert_eq!(loudest, band, "{hz} Hz → {last:?}");
             // ≈100 columns per second.
             assert!((95..=101).contains(&n), "{n} columns");
@@ -656,5 +687,116 @@ mod tests {
         assert_eq!(p.frame_since(10).columns.len(), 0);
         assert_eq!(p.frame_since(0).columns.len(), 10 * COLUMN_FIELDS);
         assert_eq!(p.frame_since(7).columns[0], 7.0);
+    }
+}
+
+// ── Offline loudness (for normalization) ───────────────────────────────────────────────
+
+/// Integrated loudness and true peak of a whole file, measured the same way as the live
+/// meter (BS.1770-4 gating, 4× oversampled true peak).
+#[derive(Debug, Clone, Copy, Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Loudness {
+    /// Integrated loudness, LUFS. `None` for silence.
+    pub lufs: Option<f64>,
+    /// Max true peak across channels, dBTP.
+    pub true_peak_db: f64,
+}
+
+/// Streaming integrated-loudness analyser: push interleaved samples, then `finish`.
+pub struct OfflineLoudness {
+    ch: usize,
+    kw: Vec<(Bq, Bq)>,
+    step_len: usize,
+    step_fill: usize,
+    step_acc: f64,
+    steps: VecDeque<f64>,
+    blocks: Vec<f64>,
+    tp_hist: Vec<[f64; TP_TAPS]>,
+    tp_max: f64,
+}
+
+impl OfflineLoudness {
+    pub fn new(rate: u32, channels: usize) -> Self {
+        let fs = rate.max(1) as f64;
+        let ch = channels.max(1);
+        Self {
+            ch,
+            kw: (0..ch).map(|_| k_weighting(fs)).collect(),
+            step_len: (fs * 0.1).round() as usize,
+            step_fill: 0,
+            step_acc: 0.0,
+            steps: VecDeque::with_capacity(5),
+            blocks: Vec::new(),
+            tp_hist: vec![[0.0; TP_TAPS]; ch],
+            tp_max: 0.0,
+        }
+    }
+
+    pub fn push(&mut self, interleaved: &[f32]) {
+        let coeffs = tp_coeffs();
+        for frame in interleaved.chunks_exact(self.ch) {
+            let mut e = 0.0;
+            for (c, &s) in frame.iter().enumerate() {
+                let x = s as f64;
+                let (sh, hp) = &mut self.kw[c];
+                let k = hp.run(sh.run(x));
+                e += k * k;
+                let h = &mut self.tp_hist[c];
+                h.copy_within(0..TP_TAPS - 1, 1);
+                h[0] = x;
+                let mut m = x.abs();
+                for ph in coeffs.iter() {
+                    let y: f64 = ph.iter().zip(h.iter()).map(|(c, v)| c * v).sum();
+                    m = m.max(y.abs());
+                }
+                if m > self.tp_max {
+                    self.tp_max = m;
+                }
+            }
+            self.step_acc += e;
+            self.step_fill += 1;
+            if self.step_fill >= self.step_len {
+                let ms = self.step_acc / self.step_fill as f64;
+                self.step_acc = 0.0;
+                self.step_fill = 0;
+                if self.steps.len() == 4 {
+                    self.steps.pop_front();
+                }
+                self.steps.push_back(ms);
+                if self.steps.len() == 4 {
+                    self.blocks.push(self.steps.iter().sum::<f64>() / 4.0);
+                }
+            }
+        }
+    }
+
+    pub fn finish(self) -> Loudness {
+        Loudness {
+            lufs: integrated(&self.blocks),
+            true_peak_db: 20.0 * self.tp_max.max(1e-10).log10(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod offline_tests {
+    use super::*;
+
+    #[test]
+    fn offline_loudness_matches_the_ebu_reference_tone() {
+        let fs = 48_000u32;
+        let a = 10f32.powf(-23.0 / 20.0);
+        let mut o = OfflineLoudness::new(fs, 2);
+        let mut buf = Vec::new();
+        for i in 0..fs as usize * 5 {
+            let v = a * (2.0 * std::f32::consts::PI * 1000.0 * i as f32 / fs as f32).sin();
+            buf.push(v);
+            buf.push(v);
+        }
+        o.push(&buf);
+        let l = o.finish();
+        assert!((l.lufs.unwrap() - -23.0).abs() < 0.1, "{l:?}");
+        assert!((l.true_peak_db - -23.0).abs() < 0.2, "{l:?}");
     }
 }

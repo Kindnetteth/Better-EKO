@@ -200,7 +200,9 @@ export function PorcelainTransport() {
       </div>
       <div
         className={`tbtn sm${tr.repeat !== "off" ? " on" : ""}`}
-        title="Repeat"
+        title={
+          tr.repeat === "one" ? "Repeat one" : tr.repeat === "all" ? "Repeat all" : "Repeat off"
+        }
         onClick={tr.cycleRepeat}
         role="button"
         tabIndex={0}
@@ -210,6 +212,7 @@ export function PorcelainTransport() {
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 9a4 4 0 0 1 4-4h9M17 5l-2-2M17 5l-2 2M20 15a4 4 0 0 1-4 4H7M7 19l2-2M7 19l2 2" />
         </svg>
+        {tr.repeat === "one" && <span className="repeat-one">1</span>}
       </div>
     </div>
   );

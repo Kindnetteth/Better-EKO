@@ -11,6 +11,7 @@ import { useTransport } from "../hooks/useTransport";
 import { usePlayerStore } from "../store/usePlayerStore";
 import type { Track } from "../types";
 import { formatTime } from "../lib/format";
+import { useScrub } from "../hooks/useScrub";
 import { AdvancedEq } from "./AdvancedEq";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useSignalPath } from "../hooks/useSignalPath";
@@ -83,42 +84,63 @@ export function DeckShell() {
 
   if (simpleView) {
     const next = index != null ? tracks[index + 1] : undefined;
+    const bigCover = np.coverUrl(800);
     return (
-      <div className="view deck np-simple">
-        {artButton(true)}
-        <div className="np-simple__info">
-          <h1 className="np-title">
-            <Marquee text={cur?.title ?? "EKO"} />
-          </h1>
-          <div className="np-sub">{sub}</div>
-          <div className="np-meta">
-            {kind && <span className="chip">{kind}</span>}
-            {engineInfo?.srcRate ? (
-              <span className="chip">
-                {(engineInfo.srcRate / 1000).toFixed(engineInfo.srcRate % 1000 ? 1 : 0)} kHz
-                {engineInfo.bits ? ` · ${engineInfo.bits}-bit` : ""}
+      <div className="view deck np-simple np-anim">
+        {/* Ambient backdrop: the artwork itself, blurred and dimmed. */}
+        <div className="np-simple__bg" aria-hidden="true">
+          {bigCover ? (
+            <img src={bigCover} alt="" />
+          ) : np.coverPath ? (
+            <LocalCover path={np.coverPath} />
+          ) : null}
+        </div>
+        <div className="np-simple__body">
+          {artButton(true)}
+          <div className="np-simple__info">
+            <div className="np-kicker">
+              <span className={`eqglyph${isPlaying ? "" : " paused"}`} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
               </span>
-            ) : null}
-            {seal.active && (
-              <span className={`chip${seal.pure ? " chip--ok" : ""}`} title={seal.engineLabel}>
-                {seal.sealLabel}
-              </span>
+              {isPlaying ? "Now Playing" : cur ? "Paused" : "Nothing Playing"}
+            </div>
+            <h1 className="np-title">
+              <Marquee text={cur?.title ?? "EKO"} />
+            </h1>
+            <div className="np-sub">{sub}</div>
+            <SimpleProgress />
+            <div className="np-meta">
+              {kind && <span className="chip">{kind}</span>}
+              {engineInfo?.srcRate ? (
+                <span className="chip">
+                  {(engineInfo.srcRate / 1000).toFixed(engineInfo.srcRate % 1000 ? 1 : 0)} kHz
+                  {engineInfo.bits ? ` · ${engineInfo.bits}-bit` : ""}
+                </span>
+              ) : null}
+              {seal.active && (
+                <span className={`chip${seal.pure ? " chip--ok" : ""}`} title={seal.engineLabel}>
+                  {seal.sealLabel}
+                </span>
+              )}
+            </div>
+            {next && (
+              <div className="np-next">
+                <span>Up next</span>
+                {next.title ?? baseName(next.path)}
+                {next.artist ? ` — ${next.artist}` : ""}
+              </div>
             )}
           </div>
-          {next && (
-            <div className="np-next">
-              <span>Up next</span>
-              {next.title ?? baseName(next.path)}
-              {next.artist ? ` — ${next.artist}` : ""}
-            </div>
-          )}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="view deck np-deck">
+    <div className="view deck np-deck np-anim">
       <section className="np-hero">
         {artButton(false)}
         <div className="np-info">
@@ -249,6 +271,32 @@ export function DeckShell() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Thin seek bar with times for the simple view (same scrubbing as the transport). */
+function SimpleProgress() {
+  const scrub = useScrub();
+  return (
+    <div className="np-prog">
+      <span>{formatTime(scrub.currentTime)}</span>
+      <div
+        className="np-prog__track"
+        role="slider"
+        tabIndex={0}
+        aria-label="Seek"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(scrub.progress * 100)}
+        onPointerDown={scrub.onPointerDown}
+        onPointerMove={scrub.onPointerMove}
+        onPointerUp={scrub.onPointerUp}
+        onPointerCancel={scrub.onPointerCancel}
+      >
+        <div className="np-prog__fill" style={{ width: `${scrub.progress * 100}%` }} />
+      </div>
+      <span>−{formatTime(Math.max(0, scrub.duration - scrub.currentTime))}</span>
     </div>
   );
 }

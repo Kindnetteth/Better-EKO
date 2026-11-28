@@ -15,11 +15,19 @@ import { restoreState, saveState, startAutosave } from "./store/persist";
 import { AUDIO_EXTENSIONS, pickAudioFiles } from "./audio/loader";
 import { useSettingsStore } from "./store/useSettingsStore";
 import { startAutoReconnect } from "./subsonic/reconnect";
+import { useVisualizerStore } from "./player/visualizer/useVisualizerStore";
+import { startNormalization } from "./audio/normalize";
 
 const isAudioPath = (p: string) =>
   AUDIO_EXTENSIONS.includes(p.split(".").pop()?.toLowerCase() ?? "");
 
 /** Files from Finder / the Open dialog / a drop: play now or queue, per Settings. */
+/** Explorer's "Play next in EKO": queue right after the current track, don't change view. */
+function playNextFiles(paths: string[]) {
+  const audio = paths.filter(isAudioPath);
+  if (audio.length) void usePlayerStore.getState().openFiles(audio, "next");
+}
+
 function openFiles(paths: string[]) {
   const audio = paths.filter(isAudioPath);
   if (audio.length === 0) return;
@@ -41,6 +49,7 @@ function App() {
     usePlayerStore.getState().init();
     let stopAutosave = () => {};
     let unlistenOpen: (() => void) | null = null;
+    let unlistenNext: (() => void) | null = null;
     let disposed = false;
     restoreState().finally(() => {
       usePlayerStore.getState().resyncEngine();
@@ -51,8 +60,15 @@ function App() {
         if (disposed) un();
         else unlistenOpen = un;
       });
-      void invoke<string[]>("take_open_files")
-        .then((paths) => openFiles(paths))
+      void listen<string[]>("play-next-files", (e) => playNextFiles(e.payload)).then((un) => {
+        if (disposed) un();
+        else unlistenNext = un;
+      });
+      void invoke<{ open: string[]; next: string[] }>("take_open_files")
+        .then((b) => {
+          openFiles(b.open);
+          playNextFiles(b.next);
+        })
         .catch(() => {});
     });
 
@@ -82,6 +98,12 @@ function App() {
     void useSubsonic.getState().autoConnect();
     void useLocal.getState().autoRestore();
     const stopReconnect = startAutoReconnect();
+    const stopNormalize = startNormalization();
+    // Soft clipper preference → engine (and whenever it changes).
+    usePlayerStore.getState().setSoftClip(useSettingsStore.getState().softClip);
+    const unSoftClip = useSettingsStore.subscribe((s, p) => {
+      if (s.softClip !== p.softClip) usePlayerStore.getState().setSoftClip(s.softClip);
+    });
 
     const win = getCurrentWindow();
     const unlistenP = win.onDragDropEvent((event) => {
@@ -124,7 +146,10 @@ function App() {
       window.removeEventListener("focus", onFocusCheck);
       disposed = true;
       unlistenOpen?.();
+      unlistenNext?.();
       stopReconnect();
+      stopNormalize();
+      unSoftClip();
       stopAutosave();
       void unlistenP.then((f) => f());
       void unlistenClose.then((f) => f());
@@ -201,6 +226,11 @@ function App() {
         case "B":
           e.preventDefault();
           void p.prev();
+          break;
+        case "v":
+        case "V":
+          e.preventDefault();
+          useVisualizerStore.getState().toggle();
           break;
         case "m":
         case "M":

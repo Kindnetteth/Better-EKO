@@ -2,18 +2,26 @@ import { create } from "zustand";
 
 /**
  * App preferences that are not already owned by the player / UI stores, plus the open
- * state of the Settings panel. Persisted to localStorage under one key; every field has a
- * safe default so a missing or malformed blob just falls back.
+ * state of the Settings panel. Persisted to localStorage under one key. Each setting is
+ * declared once in `SCHEMA` with its default and the values it may take, so a missing or
+ * malformed blob simply falls back.
  *
- * Settings that already had a home (volume, output device, ReplayGain, theme, accent,
- * scrobbling, music source) stay in their stores and are only *edited* from the panel.
+ * Settings that already had a home (volume, output device, normalization mode, theme,
+ * accent, scrobbling, music source) stay in their stores and are only *edited* from the panel.
  */
-export type SettingsTab = "general" | "audio" | "library" | "playback" | "server" | "about";
+export type SettingsTab =
+  | "general"
+  | "audio"
+  | "meters"
+  | "visualizer"
+  | "library"
+  | "playback"
+  | "server"
+  | "about";
 
 /** What opening files from Finder ("Open With", double-click) does. */
 export type OpenBehavior = "play" | "queue";
-
-/** Analyzer colouring: one neutral colour, or lows/mids/highs split red/green/blue. */
+/** Analyzer colouring: one neutral colour, lows/mids/highs split, or by frequency. */
 export type SpectrumColors = "mono" | "split" | "gradient";
 /** Display tilt in dB/octave around 1 kHz (0 = flat/raw, 3 = pink-flat, 4.5 = pro default). */
 export type SpectrumSlope = 0 | 3 | 4.5;
@@ -24,76 +32,71 @@ export type LoudnessTarget = -9 | -14 | -16 | -23;
 /** Advanced EQ graph range (± dB). */
 export type EqRange = 6 | 12 | 18 | 30;
 export type StereoStyle = "polar" | "lissajous";
+/** Volume-normalization target (integrated LUFS). */
+export type NormalizeTarget = -14 | -16 | -18;
+/** Visualizer auto-advance (seconds; 0 = manual only). */
+export type VizCycle = 0 | 15 | 30 | 60 | 120;
+/** Visualizer render scale (fraction of the window's pixels). */
+export type VizQuality = 0.5 | 0.75 | 1;
 
-interface Persisted {
-  /** Simple Now Playing (big artwork) instead of the full deck. */
-  npSimple: boolean;
-  eqRange: EqRange;
-  stereoStyle: StereoStyle;
-  visualizer: VisualizerMode;
-  spectrumStyle: SpectrumStyle;
-  waveformLines: boolean;
-  loudnessTarget: LoudnessTarget;
-  spectrumColors: SpectrumColors;
-  spectrumSlope: SpectrumSlope;
-  spectrumPeaks: boolean;
-  openBehavior: OpenBehavior;
-  resumeSession: boolean;
-  autoReconnect: boolean;
-  recordHistory: boolean;
-}
+type Spec<T> = { def: T; ok: (v: unknown) => boolean };
+const oneOf =
+  <T>(...vals: T[]) =>
+  (v: unknown) =>
+    vals.includes(v as T);
+const isBool = (v: unknown) => typeof v === "boolean";
+const isNum = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+const isStrings = (v: unknown) => Array.isArray(v) && v.every((s) => typeof s === "string");
 
-const KEY = "eko.settings.v1";
-
-const VIS: VisualizerMode[] = ["spectrum", "spectrogram", "waveform", "loudness", "stereo"];
-
-const DEFAULTS: Persisted = {
-  npSimple: false,
-  eqRange: 18,
-  stereoStyle: "polar",
-  visualizer: "spectrum",
-  spectrumStyle: "line",
-  waveformLines: true,
-  loudnessTarget: -14,
-  spectrumColors: "mono",
-  spectrumSlope: 3,
-  spectrumPeaks: true,
-  openBehavior: "play",
-  resumeSession: true,
-  autoReconnect: true,
-  recordHistory: true,
+const SCHEMA = {
+  npSimple: { def: false, ok: isBool } as Spec<boolean>,
+  eqRange: { def: 18, ok: oneOf(6, 12, 18, 30) } as Spec<EqRange>,
+  stereoStyle: { def: "polar", ok: oneOf("polar", "lissajous") } as Spec<StereoStyle>,
+  visualizer: {
+    def: "spectrum",
+    ok: oneOf("spectrum", "spectrogram", "waveform", "loudness", "stereo"),
+  } as Spec<VisualizerMode>,
+  spectrumStyle: { def: "line", ok: oneOf("bars", "line") } as Spec<SpectrumStyle>,
+  waveformLines: { def: true, ok: isBool } as Spec<boolean>,
+  loudnessTarget: { def: -14, ok: oneOf(-9, -14, -16, -23) } as Spec<LoudnessTarget>,
+  spectrumColors: { def: "mono", ok: oneOf("mono", "split", "gradient") } as Spec<SpectrumColors>,
+  spectrumSlope: { def: 3, ok: oneOf(0, 3, 4.5) } as Spec<SpectrumSlope>,
+  spectrumPeaks: { def: true, ok: isBool } as Spec<boolean>,
+  openBehavior: { def: "play", ok: oneOf("play", "queue") } as Spec<OpenBehavior>,
+  resumeSession: { def: true, ok: isBool } as Spec<boolean>,
+  autoReconnect: { def: true, ok: isBool } as Spec<boolean>,
+  recordHistory: { def: true, ok: isBool } as Spec<boolean>,
+  // Audio
+  softClip: { def: true, ok: isBool } as Spec<boolean>,
+  normalizeTarget: { def: -16, ok: oneOf(-14, -16, -18) } as Spec<NormalizeTarget>,
+  // Visualizer
+  vizCycle: { def: 30, ok: oneOf(0, 15, 30, 60, 120) } as Spec<VizCycle>,
+  vizBlend: { def: 2.7, ok: isNum } as Spec<number>,
+  vizQuality: { def: 0.75, ok: oneOf(0.5, 0.75, 1) } as Spec<VizQuality>,
+  vizFavoritesOnly: { def: false, ok: isBool } as Spec<boolean>,
+  vizFavorites: { def: [], ok: isStrings } as Spec<string[]>,
+  vizHidden: { def: [], ok: isStrings } as Spec<string[]>,
+  vizShowName: { def: true, ok: isBool } as Spec<boolean>,
 };
 
+type Persisted = { [K in keyof typeof SCHEMA]: (typeof SCHEMA)[K]["def"] };
+const KEYS = Object.keys(SCHEMA) as (keyof Persisted)[];
+const KEY = "eko.settings.v1";
+
 function load(): Persisted {
+  let raw: Record<string, unknown> = {};
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Persisted> | null;
-    if (!raw || typeof raw !== "object") return { ...DEFAULTS };
-    return {
-      npSimple: raw.npSimple === true,
-      eqRange: [6, 12, 18, 30].includes(raw.eqRange as number) ? (raw.eqRange as EqRange) : 18,
-      stereoStyle: raw.stereoStyle === "lissajous" ? "lissajous" : "polar",
-      visualizer: VIS.includes(raw.visualizer as VisualizerMode)
-        ? (raw.visualizer as VisualizerMode)
-        : "spectrum",
-      spectrumStyle: raw.spectrumStyle === "bars" ? "bars" : "line",
-      waveformLines: raw.waveformLines !== false,
-      loudnessTarget: [-9, -14, -16, -23].includes(raw.loudnessTarget as number)
-        ? (raw.loudnessTarget as LoudnessTarget)
-        : -14,
-      spectrumColors:
-        raw.spectrumColors === "split" || raw.spectrumColors === "gradient"
-          ? raw.spectrumColors
-          : "mono",
-      spectrumSlope: raw.spectrumSlope === 0 || raw.spectrumSlope === 4.5 ? raw.spectrumSlope : 3,
-      spectrumPeaks: raw.spectrumPeaks !== false,
-      openBehavior: raw.openBehavior === "queue" ? "queue" : "play",
-      resumeSession: raw.resumeSession !== false,
-      autoReconnect: raw.autoReconnect !== false,
-      recordHistory: raw.recordHistory !== false,
-    };
+    const parsed = JSON.parse(localStorage.getItem(KEY) ?? "null");
+    if (parsed && typeof parsed === "object") raw = parsed;
   } catch {
-    return { ...DEFAULTS };
+    /* malformed → defaults */
   }
+  const out = {} as Record<string, unknown>;
+  for (const k of KEYS) {
+    const spec = SCHEMA[k] as Spec<unknown>;
+    out[k] = spec.ok(raw[k]) ? raw[k] : spec.def;
+  }
+  return out as Persisted;
 }
 
 interface SettingsState extends Persisted {
@@ -115,22 +118,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   set: (key, value) => {
     set({ [key]: value } as Pick<Persisted, typeof key>);
     const s = get();
-    const data: Persisted = {
-      npSimple: s.npSimple,
-      eqRange: s.eqRange,
-      stereoStyle: s.stereoStyle,
-      visualizer: s.visualizer,
-      spectrumStyle: s.spectrumStyle,
-      waveformLines: s.waveformLines,
-      loudnessTarget: s.loudnessTarget,
-      spectrumColors: s.spectrumColors,
-      spectrumSlope: s.spectrumSlope,
-      spectrumPeaks: s.spectrumPeaks,
-      openBehavior: s.openBehavior,
-      resumeSession: s.resumeSession,
-      autoReconnect: s.autoReconnect,
-      recordHistory: s.recordHistory,
-    };
+    const data = Object.fromEntries(KEYS.map((k) => [k, s[k]]));
     try {
       localStorage.setItem(KEY, JSON.stringify(data));
     } catch {

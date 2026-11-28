@@ -1,3 +1,4 @@
+import { useSettingsStore } from "../store/useSettingsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useUiStore } from "../store/useUiStore";
 import { coverAt } from "../subsonic/nativeSubsonic";
@@ -21,8 +22,13 @@ export function useNowPlaying() {
     coverUrl: (size: number) => coverAt(track?.coverUrl, size),
     /** Local file path whose embedded art a `<LocalCover>` can render, or null. */
     coverPath: track?.path && !track.subsonicId ? track.path : null,
+    /** Open Now Playing; when it's already open, switch between the full and simple view. */
     openDeck: () => {
-      if (track) setPlayerView("deck");
+      if (!track) return;
+      if (useUiStore.getState().playerView === "deck") {
+        const s = useSettingsStore.getState();
+        s.set("npSimple", !s.npSimple);
+      } else setPlayerView("deck");
     },
   };
 }

@@ -8,6 +8,32 @@ The project is pre-1.0 — the API and feature set are still settling.
 
 ## [Unreleased]
 
+### Added
+- **MilkDrop visualizer** (Butterchurn, with the base and Extra preset packs), fed straight from
+  the engine output. Press V or use Visualizer ▸ On. Keys: ←/→ presets, R random, F favourite,
+  X hide, N name, Esc close. It has its own **Visualizer** tab in Settings (auto-change, blend,
+  quality, favourites only, restore hidden presets). Meters now have their own **Meters** tab.
+- **Volume normalization** replaces ReplayGain. Each file is measured once (EBU R128 loudness
+  and 4× true peak) and cached. Track or album mode, a −14/−16/−18 LUFS target, and a gain
+  that never pushes a peak above −1 dBTP. Server tracks use their ReplayGain tags.
+- **Soft clipper** on the output (Settings ▸ Audio, on by default). EQ boosts saturate gently
+  instead of hard-clipping.
+- Click the signal-path seal to see *why*: resampled, EQ, volume, normalized.
+- Windows: **Play next in EKO** in Explorer's right-click menu for audio files.
+
+### Changed
+- Volume, seek, pause and resume are click-free (short fades and gain smoothing). The output is
+  still bit-perfect whenever nothing is changing the signal.
+- History keeps one entry per song (newest play on top, with a play count).
+- Playing a song that is already in Up Next jumps to it instead of adding it again.
+- After a track ends, moving the slider and pressing Play starts from the slider position.
+- Repeat-one shows a “1” on the repeat button.
+- Clicking the now-playing strip while on Now Playing switches between the simple and
+  advanced views, with a transition. The simple view is redesigned.
+- Compact player: default artwork for tracks without art, and no dark square corners.
+- About: describes EKO as a macOS and Windows player and links to Better EKO on GitHub.
+
+
 Everything below reflects what has been built and verified to compile and run.
 
 ### Added
