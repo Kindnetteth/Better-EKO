@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSettingsStore } from "../store/useSettingsStore";
+import { gainFor, measureTrack, useLoudness } from "../audio/normalize";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { isMac } from "../lib/platform";
 import { useSignalPath } from "../hooks/useSignalPath";
@@ -9,12 +11,27 @@ import { useSignalPath } from "../hooks/useSignalPath";
  * seal Rust derived — see `eko_core::signal_path`); this file owns only the dropdown
  * open-state and formats NOTHING about the signal path itself.
  */
+const fmtDb = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}`;
+
 export function SignalPath() {
   const sp = useSignalPath();
   const [open, setOpen] = useState(false);
   const [rgOpen, setRgOpen] = useState(false);
   const [whyOpen, setWhyOpen] = useState(false);
   const volume = usePlayerStore((s) => (s.muted ? 0 : s.volume));
+  const mode = usePlayerStore((s) => s.replayGainMode);
+  const applied = usePlayerStore((s) => s.rgAppliedDb);
+  const curPath = usePlayerStore((s) => {
+    const t = s.currentIndex != null ? s.tracks[s.currentIndex] : undefined;
+    return t && !t.subsonicId ? t.path : null;
+  });
+  const target = useSettingsStore((s) => s.normalizeTarget);
+  const loud = useLoudness((s) => (curPath ? s.byPath[curPath] : undefined));
+  useEffect(() => {
+    if (rgOpen && curPath) void measureTrack(curPath);
+  }, [rgOpen, curPath]);
+  const wouldBe = loud ? gainFor(loud, target) : null;
+  const normLabel = mode === "off" ? "Off" : `${target} LUFS`;
 
   if (!sp.active) return null;
 
@@ -26,10 +43,8 @@ export function SignalPath() {
     sp.setOutputDevice(name);
     setOpen(false);
   };
-  const pickRg = (mode: "off" | "track" | "album") => {
-    sp.setReplayGainMode(mode);
-    setRgOpen(false);
-  };
+  // The menu stays open, so the readout below shows what the choice did.
+  const pickRg = (m: "off" | "track" | "album") => sp.setReplayGainMode(m);
 
   return (
     <div
@@ -115,7 +130,7 @@ export function SignalPath() {
             ▾
           </span>
         </span>
-        <span className="sp-v">{sp.rgLabel}</span>
+        <span className="sp-v">{normLabel}</span>
         {rgOpen && (
           <>
             <div
@@ -125,24 +140,69 @@ export function SignalPath() {
                 setRgOpen(false);
               }}
             />
-            <div className="menu sp-menu" onClick={(e) => e.stopPropagation()}>
-              <div
-                className={`mi${sp.replayGainMode === "off" ? " on" : ""}`}
-                onClick={() => pickRg("off")}
-              >
-                Off
+            <div className="menu sp-menu norm-menu" onClick={(e) => e.stopPropagation()}>
+              <div className="norm-head">Volume normalization</div>
+              <p className="norm-desc">
+                Plays every song at the same perceived loudness, so nothing jumps out or disappears.
+                Each file is measured once (EBU R128 loudness and true peak) and only its overall
+                level is changed. Boosts stop before a peak would clip.
+              </p>
+              <div className={`mi${mode === "off" ? " on" : ""}`} onClick={() => pickRg("off")}>
+                <b>Off</b>
+                <span>Play files exactly as mastered (keeps bit-perfect)</span>
               </div>
-              <div
-                className={`mi${sp.replayGainMode === "track" ? " on" : ""}`}
-                onClick={() => pickRg("track")}
-              >
-                Per song
+              <div className={`mi${mode === "track" ? " on" : ""}`} onClick={() => pickRg("track")}>
+                <b>Every song</b>
+                <span>Each song brought to the target</span>
               </div>
-              <div
-                className={`mi${sp.replayGainMode === "album" ? " on" : ""}`}
-                onClick={() => pickRg("album")}
-              >
-                Per album
+              <div className={`mi${mode === "album" ? " on" : ""}`} onClick={() => pickRg("album")}>
+                <b>Albums as a whole</b>
+                <span>One level per album, so quiet tracks stay quiet</span>
+              </div>
+              <div className="norm-sep" />
+              <div className="norm-label">Target loudness</div>
+              <div className="norm-targets">
+                {(
+                  [
+                    [-14, "Loud", "Spotify, YouTube"],
+                    [-16, "Balanced", "Apple Music"],
+                    [-18, "Dynamic", "Most headroom"],
+                  ] as const
+                ).map(([v, name, hint]) => (
+                  <button
+                    key={v}
+                    className={`norm-target${target === v ? " on" : ""}`}
+                    title={hint}
+                    onClick={() => useSettingsStore.getState().set("normalizeTarget", v)}
+                  >
+                    <b>{v} LUFS</b>
+                    <span>{name}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="norm-sep" />
+              <div className="norm-label">This song</div>
+              <div className="norm-readout">
+                {!curPath ? (
+                  "Server track: uses the server's loudness tags."
+                ) : loud === undefined ? (
+                  "Measuring…"
+                ) : loud === null || loud.lufs == null ? (
+                  "Could not be measured."
+                ) : (
+                  <>
+                    <span>
+                      {loud.lufs.toFixed(1)} LUFS · peak {fmtDb(loud.truePeakDb)} dBTP
+                    </span>
+                    <span className="norm-gain">
+                      {mode === "off"
+                        ? `Normalization would change it by ${fmtDb(wouldBe ?? 0)} dB`
+                        : applied == null || Math.abs(applied) < 0.05
+                          ? "Already at the target: not changed"
+                          : `${applied < 0 ? "Turned down" : "Turned up"} ${Math.abs(applied).toFixed(1)} dB`}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </>

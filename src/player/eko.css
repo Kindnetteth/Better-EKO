@@ -582,6 +582,9 @@ button.set-link:disabled {
   gap: 24px;
   align-items: center;
   flex: 0 0 auto;
+  /* Above the analyzer / EQ below, so the OUTPUT and NORM menus open over them. */
+  position: relative;
+  z-index: 20;
 }
 .np-art {
   position: relative;
@@ -1471,19 +1474,19 @@ button.np-art:hover {
   }
 }
 .np-anim {
-  animation: np-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: np-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 .np-simple.np-anim .np-simple__bg {
-  animation: fade 0.7s ease both;
+  animation: fade 0.7s ease backwards;
 }
 .np-simple.np-anim .np-simple__body > :first-child,
 .np-deck.np-anim .np-hero > :first-child {
-  animation: np-art-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s both;
+  animation: np-art-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s backwards;
 }
 .np-simple.np-anim .np-simple__info > *,
 .np-deck.np-anim .np-hero > :not(:first-child),
 .np-deck.np-anim > :not(.np-hero) {
-  animation: np-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: np-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 .np-simple.np-anim .np-simple__info > :nth-child(1),
 .np-deck.np-anim .np-hero > :nth-child(2) {
@@ -1537,4 +1540,143 @@ button.np-art:hover {
 .capp .cart img {
   position: relative;
   z-index: 1;
+}
+
+/* Focus rings only for keyboard use, never left behind by a click. */
+.app :focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Windows "⋯" command menu (macOS uses the menu bar instead). */
+.more-menu {
+  position: relative;
+}
+.more-menu__list {
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 240px;
+  z-index: 120;
+}
+.more-menu__list .mi {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.more-menu__list kbd {
+  font: 500 10px/1 var(--mono, ui-monospace, monospace);
+  color: var(--ink-3);
+  letter-spacing: 0.3px;
+}
+.more-menu__sep {
+  height: 1px;
+  margin: 4px 8px;
+  background: rgba(127, 127, 127, 0.18);
+}
+.more-menu__label {
+  padding: 8px 12px 4px;
+  font: 700 9px/1 var(--font);
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.more-menu .backdrop {
+  z-index: 119;
+}
+
+/* NORM menu: volume normalization explained, with the target and this song's numbers. */
+.sigpath .sp-menu.norm-menu {
+  width: 330px;
+  max-width: 330px;
+  max-height: none;
+  white-space: normal;
+  cursor: default;
+  padding: 10px;
+}
+.norm-head {
+  font: 700 12px/1.2 var(--font);
+  color: var(--ink);
+  padding: 4px 6px 2px;
+}
+.norm-desc {
+  margin: 4px 6px 8px;
+  font: 500 11px/1.45 var(--font);
+  color: var(--ink-2, var(--ink-3));
+  letter-spacing: 0;
+  text-transform: none;
+}
+.norm-menu .mi {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  white-space: normal;
+}
+.norm-menu .mi b {
+  font-weight: 700;
+}
+.norm-menu .mi span {
+  font: 500 10.5px/1.3 var(--font);
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+.norm-menu .mi.on b {
+  color: var(--accent);
+}
+.norm-sep {
+  height: 1px;
+  margin: 8px 4px;
+  background: rgba(127, 127, 127, 0.18);
+}
+.norm-label {
+  padding: 0 6px 6px;
+  font: 700 9px/1 var(--font);
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.norm-targets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 0 4px;
+}
+.norm-target {
+  border: 0;
+  border-radius: 10px;
+  padding: 8px 4px;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: var(--out-sm, none);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.norm-target b {
+  font: 700 11px/1 var(--mono, ui-monospace, monospace);
+}
+.norm-target span {
+  font: 500 10px/1 var(--font);
+  color: var(--ink-3);
+}
+.norm-target.on {
+  box-shadow: var(--in, none);
+}
+.norm-target.on b {
+  color: var(--accent);
+}
+.norm-readout {
+  padding: 0 6px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: 500 11px/1.4 var(--font);
+  color: var(--ink-2, var(--ink));
+  letter-spacing: 0;
+  text-transform: none;
+}
+.norm-gain {
+  color: var(--accent);
+  font-weight: 600;
 }

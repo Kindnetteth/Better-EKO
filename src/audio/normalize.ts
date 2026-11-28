@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { create } from "zustand";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSettingsStore } from "../store/useSettingsStore";
 import type { Track } from "../types";
@@ -18,9 +19,33 @@ import type { Track } from "../types";
  * smoothed multiply; nothing else in the signal changes.
  */
 
-interface Loudness {
+export interface Loudness {
   lufs: number | null;
   truePeakDb: number;
+}
+
+/** Measurements the UI shows (path → loudness; null = could not be measured). */
+export const useLoudness = create<{ byPath: Record<string, Loudness | null> }>(() => ({
+  byPath: {},
+}));
+function remember(path: string, l: Loudness | null) {
+  measured.set(path, l);
+  useLoudness.setState((s) => ({ byPath: { ...s.byPath, [path]: l } }));
+}
+
+/** Measure one file now (cached), even with normalization off — the NORM menu shows it. */
+export async function measureTrack(path: string): Promise<void> {
+  if (!path || measured.has(path)) return;
+  const [res] = await invoke<(Loudness | null)[]>("loudness_get", {
+    paths: [path],
+    analyze: true,
+  }).catch(() => [null]);
+  remember(path, res ?? null);
+}
+
+/** The gain normalization gives a track measured at `l` for `target` (dB). */
+export function gainFor(l: Loudness, target: number): number | null {
+  return l.lufs == null ? null : round(capped(target - l.lufs, l.truePeakDb));
 }
 
 /** Peak ceiling after normalization (dBTP). */
@@ -120,7 +145,7 @@ async function run() {
           paths: batch,
           analyze: true,
         }).catch(() => batch.map(() => null));
-        batch.forEach((p, k) => measured.set(p, res[k] ?? null));
+        batch.forEach((p, k) => remember(p, res[k] ?? null));
         const s = usePlayerStore.getState();
         if (s.replayGainMode === "off") break;
         s.setTrackGains(computeGains(s.tracks, useSettingsStore.getState().normalizeTarget));

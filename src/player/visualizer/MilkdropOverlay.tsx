@@ -237,29 +237,28 @@ export function MilkdropOverlay() {
     };
   }, [open, flashName]);
 
-  // Keyboard (only while open).
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+  /** One visualizer action, shared by the keyboard and the on-screen buttons. Returns
+   *  false for keys it does not use. The buttons call this directly: a synthetic keydown on
+   *  window would also reach the app's own shortcuts (→ would seek the track). */
+  const act = useCallback(
+    (key: string): boolean => {
       const a = api.current;
       const s = useSettingsStore.getState();
       const cur = a?.current();
-      let handled = true;
-      switch (e.key) {
+      switch (key) {
         case "Escape":
           close();
-          break;
+          return true;
         case "ArrowRight":
           a?.next();
-          break;
+          return true;
         case "ArrowLeft":
           a?.prev();
-          break;
+          return true;
         case "r":
         case "R":
           a?.random();
-          break;
+          return true;
         case "f":
         case "F":
           if (cur)
@@ -270,34 +269,43 @@ export function MilkdropOverlay() {
                 : [...s.vizFavorites, cur],
             );
           setNameVisible(true);
-          break;
+          return true;
         case "x":
         case "X":
           if (cur) {
             s.set("vizHidden", [...new Set([...s.vizHidden, cur])]);
             a?.next();
           }
-          break;
+          return true;
         case "n":
         case "N":
           setNameVisible((v) => !v);
-          break;
+          return true;
         default:
-          handled = false;
+          return false;
       }
-      if (handled) {
+    },
+    [close],
+  );
+
+  // Keyboard (only while open).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (act(e.key)) {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
       }
     };
     // Capture phase, so these keys don't also seek / skip tracks underneath.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, close]);
+  }, [open, act]);
 
   if (!open) return null;
   const fav = !!name && favorites.includes(name);
-  const press = (key: string) => window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+  const press = (key: string) => void act(key);
   return (
     <div
       className={`mdv${controls ? " mdv--controls" : ""}`}

@@ -21,6 +21,10 @@ The project is pre-1.0 — the API and feature set are still settling.
 - Click the signal-path seal to see *why*: resampled, EQ, volume, normalized.
 - Windows: **Play next in EKO** in Explorer's right-click menu for audio files.
 - A visualizer button in the top bar.
+- Windows: a "⋯" menu in the title bar with what macOS keeps in its menu bar: open files, add
+  folder, visualizer, mini player, sleep timer, Settings and About.
+- The NORM menu explains normalization, sets the target loudness, and shows how loud the
+  current song measured and how much EKO changes it.
 
 ### Changed
 - Volume, seek, pause and resume are click-free (short fades and gain smoothing). The output is
@@ -33,6 +37,11 @@ The project is pre-1.0 — the API and feature set are still settling.
   advanced views, with a transition. The simple view is redesigned.
 - Up Next never holds the same song twice; adding one that is already there moves it, and
   older saved queues are cleaned on launch.
+- Opening files (double-click, Open With, drag and drop) replaces Up Next with what you opened.
+- Space always plays/pauses, Tab no longer moves a focus highlight around the player, and
+  clicked buttons don't stay highlighted.
+- Visualizer buttons no longer also seek the song.
+- The OUTPUT and NORM menus are no longer hidden behind the analyzer.
 - Compact player: default artwork for tracks without art, and no dark square corners.
 - About: describes EKO as a macOS and Windows player and links to Better EKO on GitHub.
 

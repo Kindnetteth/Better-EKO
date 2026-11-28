@@ -151,7 +151,7 @@ function GeneralTab() {
         </Row>
         <Row
           label={`Opening files from ${fileManager}`}
-          hint="Double-click, Open With, or dragging files onto EKO."
+          hint="Double-click, Open With, or dragging files onto EKO. Play now replaces Up Next with what you opened."
         >
           <Seg
             label="Opening files"
@@ -217,16 +217,16 @@ function AudioTab() {
       </Section>
       <Section title="Volume normalization">
         <Row
-          label="Normalize"
-          hint="Plays every song at the same perceived loudness. Each file is measured once (LUFS, like the Loudness meter); Album keeps an album's own dynamics. Off leaves samples untouched."
+          label="Normalize volume"
+          hint="Like Spotify's and Apple Music's normalization: every song plays at the same perceived loudness. Each file is measured once (EBU R128) and only its overall level changes. “Albums” uses one level per album so quiet tracks stay quiet. Off plays files exactly as mastered."
         >
           <Seg<ReplayGainMode>
             label="Normalize"
             value={sp.replayGainMode}
             options={[
               ["off", "Off"],
-              ["track", "Per song"],
-              ["album", "Per album"],
+              ["track", "Every song"],
+              ["album", "Albums"],
             ]}
             onChange={sp.setReplayGainMode}
           />

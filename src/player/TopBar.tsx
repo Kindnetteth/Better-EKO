@@ -1,5 +1,6 @@
 import { useUiStore } from "../store/useUiStore";
-import { shortcut } from "../lib/platform";
+import { isMac, shortcut } from "../lib/platform";
+import { MoreMenu } from "./MoreMenu";
 import { WindowControls } from "./WindowControls";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useSubsonic } from "../subsonic/useSubsonic";
@@ -161,6 +162,7 @@ export function TopBar() {
         )}
 
         {/* Theme, accent and every other preference live in Settings (⌘,). */}
+        {!isMac && <MoreMenu />}
         <div
           className="icon-btn"
           title={`Settings (${shortcut(",")})`}

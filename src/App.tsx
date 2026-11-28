@@ -157,6 +157,46 @@ function App() {
   }, []);
 
   // Keyboard shortcuts (main window). Ignored while typing in the search box.
+  // A player, not a form: Space always plays/pauses (it must never "press" whichever
+  // button was clicked last), Tab doesn't walk an orange highlight around the controls, and
+  // clicking a button doesn't leave it focused. Text fields keep their normal behaviour.
+  useEffect(() => {
+    const typing = (el: Element | null) =>
+      !!el &&
+      (el.tagName === "TEXTAREA" ||
+        el.tagName === "SELECT" ||
+        (el as HTMLElement).isContentEditable ||
+        (el.tagName === "INPUT" &&
+          !["button", "checkbox", "radio", "range", "submit"].includes(
+            (el as HTMLInputElement).type,
+          )));
+    const onKeyCapture = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (typing(document.activeElement)) return;
+      if (e.key === "Tab") {
+        e.preventDefault();
+        return;
+      }
+      if (e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) void usePlayerStore.getState().togglePlay();
+      }
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (!t || typing(t) || t.closest("[draggable='true']")) return;
+      if (t.closest("button, [role='button'], [role='tab'], [role='switch'], a[href]"))
+        e.preventDefault(); // click still fires; focus just doesn't stick
+    };
+    window.addEventListener("keydown", onKeyCapture, true);
+    window.addEventListener("mousedown", onMouseDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyCapture, true);
+      window.removeEventListener("mousedown", onMouseDown, true);
+    };
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // ⌘, also works when the native menu is unavailable (e.g. focus in the mini window).
@@ -181,7 +221,6 @@ function App() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const p = usePlayerStore.getState();
       switch (e.key) {
-        case " ":
         case "k":
         case "K":
           e.preventDefault();
@@ -252,6 +291,8 @@ function App() {
       if (useUiStore.getState().compact && (id.startsWith("settings:") || id.startsWith("file:")))
         useUiStore.getState().toggleCompact();
       if (id === "settings:open") useSettingsStore.getState().openSettings();
+      else if (id === "settings:about") useSettingsStore.getState().openSettings("about");
+      else if (id === "window:mini") useUiStore.getState().toggleCompact();
       else if (id === "file:open") void pickAudioFiles().then(openFiles);
       else if (id === "file:add-folder")
         void useLocal

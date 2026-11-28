@@ -926,7 +926,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       get().playNext(tracks);
       return;
     }
-    await get().playNow(tracks);
+    // Opening files (double-click, Open With, File ▸ Open, drop): they become the queue, so
+    // Up Next holds just what you opened.
+    get().setQueue(makeRoom([], null, tracks).add, true);
   },
 
   refreshGains: () => {
