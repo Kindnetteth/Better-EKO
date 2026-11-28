@@ -20,8 +20,10 @@
   --bevel: inset 1px 1px 1.5px rgba(255, 255, 255, 0.65), inset -1px -1px 1.5px rgba(0, 0, 0, 0.05);
   --in: inset 4px 4px 9px var(--dark), inset -4px -4px 9px var(--light);
   --in-deep: inset 7px 7px 14px var(--dark), inset -6px -6px 13px var(--light);
-  --font: "Helvetica Neue", "Inter", -apple-system, Helvetica, Arial, sans-serif;
-  --mono: "SF Mono", ui-monospace, "Roboto Mono", Menlo, monospace;
+  --font:
+    "Helvetica Neue", "Inter", -apple-system, "Segoe UI Variable Text", "Segoe UI", Helvetica,
+    Arial, sans-serif;
+  --mono: "SF Mono", ui-monospace, "Cascadia Mono", Consolas, "Roboto Mono", Menlo, monospace;
   --screen: #181b16;
   --g: #7ad24a;
   --g2: #5e8f2a;

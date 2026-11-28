@@ -1,0 +1,72 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["nsis"],
+    "fileAssociations": [
+      {
+        "name": "MP3 Audio",
+        "ext": ["mp3"],
+        "mimeType": "audio/mpeg",
+        "description": "MP3 Audio",
+        "role": "Viewer"
+      },
+      {
+        "name": "MPEG-4 Audio",
+        "ext": ["m4a", "m4b"],
+        "mimeType": "audio/mp4",
+        "description": "MPEG-4 Audio",
+        "role": "Viewer"
+      },
+      {
+        "name": "AAC Audio",
+        "ext": ["aac"],
+        "mimeType": "audio/aac",
+        "description": "AAC Audio",
+        "role": "Viewer"
+      },
+      {
+        "name": "WAVE Audio",
+        "ext": ["wav", "wave"],
+        "mimeType": "audio/wav",
+        "description": "WAVE Audio",
+        "role": "Viewer"
+      },
+      {
+        "name": "AIFF Audio",
+        "ext": ["aiff", "aif", "aifc"],
+        "mimeType": "audio/aiff",
+        "description": "AIFF Audio",
+        "role": "Viewer"
+      },
+      {
+        "name": "FLAC Audio",
+        "ext": ["flac"],
+        "mimeType": "audio/flac",
+        "description": "FLAC Audio",
+        "role": "Viewer"
+      },
+      {
+        "name": "Ogg Audio",
+        "ext": ["ogg", "oga"],
+        "mimeType": "audio/ogg",
+        "description": "Ogg Audio",
+        "role": "Viewer"
+      },
+      {
+        "name": "Core Audio Format",
+        "ext": ["caf"],
+        "mimeType": "audio/x-caf",
+        "description": "Core Audio Format",
+        "role": "Viewer"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
+  }
+}

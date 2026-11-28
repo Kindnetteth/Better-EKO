@@ -20,7 +20,8 @@ export interface Frame {
   hint: (x: number, y: number, w: number, h: number, text: string) => void;
 }
 
-const HINT_DELAY_MS = 450;
+/** The pointer must rest this long, completely still, before a hint appears. */
+const HINT_DELAY_MS = 850;
 
 /**
  * Run `draw` every animation frame on a DPR-aware canvas. Skips frames while the page is
@@ -51,10 +52,17 @@ export function useCanvasLoop(
     let mouse: { x: number; y: number } | null = null;
     let hovered: string | null = null;
     let hoverSince = 0;
+    let stillSince = 0;
+    let lastPos = { x: -99, y: -99 };
     let tip: HTMLDivElement | null = null;
     const onMove = (e: MouseEvent) => {
       const r = canvas.getBoundingClientRect();
       mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
+      // Any real movement restarts the wait and hides an open hint.
+      if (Math.hypot(mouse.x - lastPos.x, mouse.y - lastPos.y) > 3) {
+        stillSince = performance.now();
+        lastPos = mouse;
+      }
     };
     const onLeave = () => {
       mouse = null;
@@ -74,7 +82,13 @@ export function useCanvasLoop(
         hovered = text;
         hoverSince = performance.now();
       }
-      const show = !!(text && m && performance.now() - hoverSince > HINT_DELAY_MS);
+      const now = performance.now();
+      const show = !!(
+        text &&
+        m &&
+        now - hoverSince > HINT_DELAY_MS &&
+        now - stillSince > HINT_DELAY_MS
+      );
       if (show && !tip) {
         tip = document.createElement("div");
         tip.className = "meter-tip";

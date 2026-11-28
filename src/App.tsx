@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { isMac } from "./lib/platform";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { listen } from "@tauri-apps/api/event";
@@ -96,9 +97,15 @@ function App() {
     // ⌘Q still quits.
     const unlistenClose = win.onCloseRequested((event) => {
       try {
-        event.preventDefault();
-        saveState();
-        void win.hide();
+        // macOS: hide, keep playing, the Dock brings it back. Windows/Linux have no Dock, so
+        // closing quits (Rust exits when the main window is destroyed).
+        if (isMac) {
+          event.preventDefault();
+          saveState();
+          void win.hide();
+        } else {
+          saveState();
+        }
       } catch {
         /* never block the close on a failed save */
       }
@@ -119,9 +126,17 @@ function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // ⌘, also works when the native menu is unavailable (e.g. focus in the mini window).
-      if (e.metaKey && e.key === ",") {
+      const mod = isMac ? e.metaKey : e.ctrlKey;
+      if (mod && e.key === ",") {
         e.preventDefault();
         useSettingsStore.getState().openSettings();
+        return;
+      }
+      // Windows/Linux have no app menu: File ▸ Open / Add Folder are keyboard shortcuts.
+      if (!isMac && mod && e.key.toLowerCase() === "o") {
+        e.preventDefault();
+        if (e.shiftKey) void useLocal.getState().pickFolder();
+        else void pickAudioFiles().then(openFiles);
         return;
       }
       // Transport shortcuts are suspended while the Settings sheet is open.

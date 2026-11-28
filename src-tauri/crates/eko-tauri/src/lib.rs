@@ -655,6 +655,29 @@ pub fn run() {
     builder = builder.manage(MenuItems::default());
     builder = builder.manage(PendingOpen::default());
 
+    // Windows/Linux: opening files while EKO runs starts a second process with the paths
+    // as arguments. Forward them to the running instance (and focus it) instead — the
+    // behaviour macOS gives bundled apps natively (RunEvent::Opened). Must be registered
+    // before any other plugin.
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            let paths: Vec<String> = argv
+                .into_iter()
+                .skip(1)
+                .filter(|a| {
+                    let p = std::path::Path::new(a);
+                    p.is_file() && is_supported_audio(p)
+                })
+                .collect();
+            if paths.is_empty() {
+                show_main_window(app);
+            } else {
+                deliver_open_files(app, paths);
+            }
+        }));
+    }
+
     #[cfg(target_os = "macos")]
     {
         builder = builder.manage(media::Media::default());
@@ -760,7 +783,13 @@ pub fn run() {
                         &window_menu,
                     ])
                     .build()?;
+                // macOS gets the native app menu. On Windows/Linux a menu would render as a
+                // bar inside the window; the same actions are keyboard shortcuts there
+                // (handled in the frontend) and Settings is the gear in the top bar.
+                #[cfg(target_os = "macos")]
                 app.set_menu(menu)?;
+                #[cfg(not(target_os = "macos"))]
+                drop(menu);
             }
 
             // Menu clicks → tell the frontend (both builds; sleep:* is a free menu). The
@@ -940,6 +969,14 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| match event {
+            // Windows/Linux have no Dock to bring a hidden window back, so closing the main
+            // window quits (the hidden mini player would otherwise keep the process alive).
+            #[cfg(not(target_os = "macos"))]
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } if label == "main" => app.exit(0),
             tauri::RunEvent::Exit => {
                 #[cfg(target_os = "macos")]
                 eko_core::coreaudio::restore_all();

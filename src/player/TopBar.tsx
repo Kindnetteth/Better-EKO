@@ -1,4 +1,5 @@
 import { useUiStore } from "../store/useUiStore";
+import { shortcut } from "../lib/platform";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useSubsonic } from "../subsonic/useSubsonic";
 import { useUpdaterStore } from "../store/useUpdaterStore";
@@ -132,7 +133,7 @@ export function TopBar() {
         {/* Theme, accent and every other preference live in Settings (⌘,). */}
         <div
           className="icon-btn"
-          title="Settings (⌘,)"
+          title={`Settings (${shortcut(",")})`}
           onClick={openSettings}
           role="button"
           tabIndex={0}

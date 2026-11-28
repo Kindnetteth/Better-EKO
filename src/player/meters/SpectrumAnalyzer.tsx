@@ -83,13 +83,6 @@ export function SpectrumAnalyzer({ className }: { className?: string }) {
         `Display tilt of ${spectrumSlope} dB/octave around 1 kHz, so a balanced mix reads roughly flat. Levels at 1 kHz are unchanged. Set it in Settings ▸ Audio.`,
       );
     }
-    hint(
-      0,
-      padT,
-      padL,
-      ph,
-      "Level in dBFS (0 = digital full scale). Hover over the spectrum for an exact reading.",
-    );
     // Grid
     ctx.font = "9px ui-monospace, SF Mono, Menlo, monospace";
     ctx.lineWidth = 1;

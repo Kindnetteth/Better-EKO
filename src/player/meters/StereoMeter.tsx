@@ -159,22 +159,22 @@ export function StereoMeter() {
     }
     ctx.drawImage(ph, sx, sy, scopeW, scopeH);
     hint(
-      sx,
-      sy,
-      scopeW,
-      scopeH,
+      cx - 14,
+      polar ? cy - R : sy,
+      28,
+      18,
       polar
-        ? "Stereo image. Straight up = mono (centre). Toward L / R = panned. Toward the flat edge = out of phase (cancels in mono). Distance from the centre = level (−48…0 dBFS). Red = lows, green = mids, blue = highs."
-        : "Goniometer (Lissajous). A vertical line = mono, a horizontal line = out of phase, a round cloud = wide stereo. Red = lows, green = mids, blue = highs.",
+        ? "Polar stereometer. Straight up = mono (centre). Toward L / R = panned. Toward the flat edge = out of phase (cancels in mono). Distance from the centre = level (−48…0 dBFS). Red = lows, green = mids, blue = highs."
+        : "Goniometer (Lissajous). Vertical line = mono, horizontal line = out of phase, round cloud = wide stereo. Red = lows, green = mids, blue = highs.",
     );
 
     // Correlation bar under the scope
     const by = h - corrH + 2;
     hint(
-      sx,
-      by - 4,
-      scopeW,
-      corrH,
+      sx + scopeW / 2 - 50,
+      by + 6,
+      100,
+      16,
       "Phase correlation. +1 = mono / fully in phase. 0 = wide, unrelated left and right. Below 0 = out of phase: parts of the mix will cancel when played in mono (phone speakers, clubs).",
     );
     const bx = sx;

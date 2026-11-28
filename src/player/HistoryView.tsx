@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { baseName } from "../lib/platform";
 import { useHistoryStore, type HistoryEntry } from "../store/useHistoryStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSubsonic } from "../subsonic/useSubsonic";
@@ -182,7 +183,7 @@ export function HistoryView() {
                     ) : null}
                   </div>
                   <div className="hist-meta">
-                    <span className="tt">{t.title ?? t.path.split("/").pop()}</span>
+                    <span className="tt">{t.title ?? baseName(t.path)}</span>
                     <span className="ar">
                       {[t.artist, t.album].filter(Boolean).join(" — ") || "Unknown artist"}
                     </span>

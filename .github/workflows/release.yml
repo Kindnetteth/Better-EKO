@@ -1,9 +1,10 @@
 name: Release
 
 # Publish a release on GitHub (Releases ▸ Draft a new release ▸ tag `v1.2.3` ▸ Publish) and
-# this builds EKO for macOS and attaches:
-#   • EKO_<version>_universal.dmg      — the installer people download
-#   • EKO.app.tar.gz + .sig            — the signed update the app installs itself
+# this builds EKO for macOS and Windows and attaches:
+#   • EKO_<version>_universal.dmg      — the macOS installer (Apple Silicon + Intel)
+#   • EKO_<version>_x64-setup.exe      — the Windows installer (per-user, no admin needed)
+#   • .app.tar.gz / setup.exe + .sig   — the signed updates the app installs itself
 #   • latest.json                      — what running copies of EKO check for updates
 #
 # The app version is taken from the release tag, so there is nothing to bump by hand.
@@ -20,13 +21,28 @@ permissions:
   contents: write
 
 jobs:
-  macos:
-    name: Build macOS (universal)
-    runs-on: macos-latest
+  build:
+    name: Build ${{ matrix.name }}
+    strategy:
+      # One at a time: each job merges its platform into the release's latest.json.
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (universal)
+            os: macos-latest
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin
+          - name: Windows (x64)
+            os: windows-latest
+            rust-targets: x86_64-pc-windows-msvc
+            args: ""
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Set version from the release tag
+        shell: bash
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
@@ -58,7 +74,7 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: ${{ matrix.rust-targets }}
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
@@ -76,5 +92,5 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ github.event.release.id }}
-          args: --target universal-apple-darwin
+          args: ${{ matrix.args }}
           includeUpdaterJson: true

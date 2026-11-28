@@ -483,6 +483,10 @@ struct Shared {
     tap: crate::meters::Tap,
     /// Latest loudness / peak / correlation / waveform-column state.
     meters: Mutex<crate::meters::Published>,
+    /// Until when (epoch ms) a view wants the detailed meter data (waveform columns, band
+    /// scope) and the FFT feeds. Nobody polling → that work is skipped.
+    want_meters_until: std::sync::atomic::AtomicU64,
+    want_spectrum_until: std::sync::atomic::AtomicU64,
     samples: Mutex<Vec<f32>>,
     /// Lock-free DSP parameter handoff.
     dsp_input: Mutex<triple_buffer::Input<DspSnapshot>>,
@@ -748,6 +752,16 @@ fn pick_config(
 
 /// FFT a window of the currently-playing audio into 32 log-spaced band magnitudes.
 #[allow(clippy::needless_range_loop)]
+/// How long a poll keeps the optional analysis running (ms).
+const WANT_MS: u64 = 1500;
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
 /// Peak level (dBFS) per log-spaced band from a one-sided power spectrum.
 ///
 /// `amp2[k]` is the squared *sine amplitude* in bin `k` (a full-scale sine reads 1.0 at its
@@ -821,7 +835,14 @@ fn analyze(
             m.segment = seg;
             m.reset_track();
         }
-        m.update(&shared.tap, &mut shared.meters.lock().unwrap());
+        // Loudness / true peak always run (integrated loudness must cover the whole track);
+        // the waveform columns and band-split scope only while a meter view is polling.
+        let detail = now_ms() < shared.want_meters_until.load(Ordering::Relaxed);
+        m.update(&shared.tap, &mut shared.meters.lock().unwrap(), detail);
+    }
+    // The FFT feeds (analyzer, spectrogram, transport meter) only while something polls them.
+    if now_ms() >= shared.want_spectrum_until.load(Ordering::Relaxed) {
+        return;
     }
     if !shared.playing.load(Ordering::Relaxed) || shared.paused.load(Ordering::Relaxed) {
         for x in shared.bands.lock().unwrap().iter_mut() {
@@ -1589,6 +1610,8 @@ fn new_shared(
         spectrum: Mutex::new(vec![SPEC_FLOOR_DB; SPEC_BANDS]),
         tap: crate::meters::Tap::new(),
         meters: Mutex::new(crate::meters::Published::default()),
+        want_meters_until: std::sync::atomic::AtomicU64::new(0),
+        want_spectrum_until: std::sync::atomic::AtomicU64::new(0),
         samples: Mutex::new(Vec::new()),
         dsp_input: Mutex::new(dsp_input),
         vol: AtomicU32::new(settings.vol_gain.to_bits()),
@@ -1903,7 +1926,10 @@ impl Engine {
         let guard = self.shared.0.lock().unwrap();
         guard
             .as_ref()
-            .map(|sh| sh.spectrum.lock().unwrap().clone())
+            .map(|sh| {
+                sh.want_spectrum_until.store(now_ms() + WANT_MS, Ordering::Relaxed);
+                sh.spectrum.lock().unwrap().clone()
+            })
             .unwrap_or_default()
     }
 
@@ -1913,7 +1939,10 @@ impl Engine {
         let guard = self.shared.0.lock().unwrap();
         guard
             .as_ref()
-            .map(|sh| sh.meters.lock().unwrap().frame_since(since))
+            .map(|sh| {
+                sh.want_meters_until.store(now_ms() + WANT_MS, Ordering::Relaxed);
+                sh.meters.lock().unwrap().frame_since(since)
+            })
             .unwrap_or_default()
     }
 
@@ -1921,7 +1950,10 @@ impl Engine {
         let guard = self.shared.0.lock().unwrap();
         guard
             .as_ref()
-            .map(|sh| sh.bands.lock().unwrap().clone())
+            .map(|sh| {
+                sh.want_spectrum_until.store(now_ms() + WANT_MS, Ordering::Relaxed);
+                sh.bands.lock().unwrap().clone()
+            })
             .unwrap_or_default()
     }
 

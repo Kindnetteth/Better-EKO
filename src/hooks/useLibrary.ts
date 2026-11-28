@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { baseName, dirName, fileManager } from "../lib/platform";
 import { useUiStore } from "../store/useUiStore";
 import { useSubsonic } from "../subsonic/useSubsonic";
 import { useLocal } from "../local/useLocal";
@@ -168,7 +169,7 @@ export function useLibrary() {
     const m = new Map<string, Track[]>();
     for (const a of localAlbums)
       for (const t of a.tracks) {
-        const dir = t.path.slice(0, t.path.lastIndexOf("/"));
+        const dir = dirName(t.path);
         const arr = m.get(dir) ?? [];
         arr.push(t);
         m.set(dir, arr);
@@ -176,7 +177,7 @@ export function useLibrary() {
     return [...m.entries()]
       .map(([path, tracks]) => ({
         path,
-        name: path.slice(path.lastIndexOf("/") + 1) || path,
+        name: baseName(path) || path,
         tracks,
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -342,7 +343,7 @@ export function useLibrary() {
     const items: MenuItem[] = [{ separator: true }];
     if (one?.path)
       items.push({
-        label: "Show in Finder",
+        label: `Show in ${fileManager}`,
         onSelect: () => void revealItemInDir(one.path).catch(() => {}),
       });
     items.push({

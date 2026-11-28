@@ -1,3 +1,5 @@
+import { baseName } from "./platform";
+
 /** Format seconds as M:SS (Winamp-style). Negative values are shown with a leading -. */
 export function formatTime(seconds: number): string {
   const neg = seconds < 0;
@@ -15,5 +17,5 @@ export function trackLabel(t: {
 }): string {
   if (t.artist && t.title) return `${t.artist} - ${t.title}`;
   if (t.title) return t.title;
-  return t.path.split("/").pop() ?? t.path;
+  return baseName(t.path);
 }

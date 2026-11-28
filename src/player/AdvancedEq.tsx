@@ -44,8 +44,8 @@ const N_POINTS = 320;
 const FREQS = Array.from({ length: N_POINTS }, (_, i) => LO * (HI / LO) ** (i / (N_POINTS - 1)));
 /** Zones across the width that decide what a new band is: cut at the very edges, shelf
  *  just inside them, bell everywhere else (most of the graph). */
-const CUT_ZONE = 0.035;
-const SHELF_ZONE = 0.11;
+const CUT_ZONE = 0.06;
+const SHELF_ZONE = 0.17;
 /** How close (px) to the curve the pointer must be to place a band on it. */
 const CURVE_PICK = 9;
 

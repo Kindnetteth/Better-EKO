@@ -62,7 +62,15 @@ Everything below reflects what has been built and verified to compile and run.
 - Hover explanations on meter readouts (M / S / I, LRA, true peak, correlation …).
 - Click the artwork in Now Playing for a simple big-cover view.
 - Tracks without artwork show a default cover instead of a grey square.
-- 3-band waveform uses saturated colours.
+- 3-band waveform lines are vivid, saturated red / green / blue with a dark edge.
+- **Windows build** — the release workflow also produces a per-user Windows installer with file
+  associations; opening files while EKO runs goes to the running window; closing the window
+  quits; Ctrl shortcuts replace the macOS menu. CI checks that Windows still compiles.
+- Meters cost nothing when hidden: the engine computes the waveform/stereo detail and FFT only
+  while a view polls, and polling pauses while the window is hidden.
+- Hover explanations only on labels/readouts, after the pointer rests still for ~0.85 s.
+- Wider EQ zones for quick low/high cuts and shelves.
+- Paths with `\` separators are handled throughout the library, history and Now Playing.
 - Now Playing redesigned: larger artwork with a placeholder, readable title and artist/album
   (folder name for untagged files), queue position, and a slimmer signal-path line. The EQ gets
   a dB scale, a 0 dB detent, per-band gain readouts, 0.5 dB snapping, double-click to reset,
@@ -74,6 +82,8 @@ Everything below reflects what has been built and verified to compile and run.
 - A boosted shelf with a high Q produced NaN filter coefficients, which silenced playback until
   the EQ was reset. Shelf Q is now capped to its valid range, invalid filters are never used, and
   the audio thread recovers from any non-finite sample.
+- The server-password note claimed the macOS Keychain; passwords are actually kept in EKO's
+  private app data (owner-only file). The wording now says so.
 - The spectrum's lowest bands all read the same FFT bin (1024-point FFT, 43 Hz bins), bands were
   not tied to real frequencies, levels were uncalibrated, and the window sat ahead of the
   playhead. All four are fixed.

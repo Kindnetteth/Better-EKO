@@ -356,7 +356,9 @@ impl Meters {
     }
 
     /// Consume everything the output played since the last call and publish a frame.
-    pub(crate) fn update(&mut self, tap: &Tap, out: &mut Published) {
+    /// `detail`: also compute the waveform columns and band-split scope (only needed while
+    /// a meter view is visible).
+    pub(crate) fn update(&mut self, tap: &Tap, out: &mut Published, detail: bool) {
         let ch = self.ch;
         let to = tap.written();
         let to = to - to % ch;
@@ -407,6 +409,9 @@ impl Meters {
             self.corr.1 = self.corr.1 * a + l * l;
             self.corr.2 = self.corr.2 * a + r * r;
 
+            if !detail {
+                continue;
+            }
             let mut bands = [0f32; 6];
             for (c, x) in [l, r].into_iter().enumerate() {
                 let xo = &mut self.xo_lr[c];
@@ -562,7 +567,7 @@ mod tests {
                 tap.put(base + 2 * k + 1, r);
             }
             tap.commit(base + 2 * n);
-            m.update(&tap, &mut out);
+            m.update(&tap, &mut out, true);
             i += n;
         }
         out.frame_since(0)

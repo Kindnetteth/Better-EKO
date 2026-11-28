@@ -1,4 +1,5 @@
 import { useUiStore } from "../store/useUiStore";
+import { baseName, dirName } from "../lib/platform";
 import { Slot } from "./Slot";
 import { LocalCover } from "./LocalCover";
 import { Marquee } from "./Marquee";
@@ -49,7 +50,7 @@ export function DeckShell() {
   const cur = np.track;
   const kind = container(cur);
   // Artist / album line, with sensible fallbacks for untagged files.
-  const folder = cur && !cur.subsonicId ? cur.path.split("/").slice(-2, -1)[0] : undefined;
+  const folder = cur && !cur.subsonicId ? baseName(dirName(cur.path)) : undefined;
   const sub = cur
     ? [cur.artist, cur.album].filter(Boolean).join(" — ") || folder || "Unknown artist"
     : "Pick something to play";
@@ -107,7 +108,7 @@ export function DeckShell() {
           {next && (
             <div className="np-next">
               <span>Up next</span>
-              {next.title ?? next.path.split("/").pop()}
+              {next.title ?? baseName(next.path)}
               {next.artist ? ` — ${next.artist}` : ""}
             </div>
           )}

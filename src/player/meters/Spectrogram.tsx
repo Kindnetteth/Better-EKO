@@ -97,13 +97,6 @@ export function Spectrogram() {
 
     ctx.clearRect(0, 0, w, h);
     ctx.drawImage(off, padL, 6);
-    hint(
-      padL,
-      6,
-      pw,
-      ph,
-      "Spectrogram: time runs right to left, frequency bottom to top, brightness = level (−96…0 dBFS, with the analyzer slope). Good for spotting resonances and where energy sits over time.",
-    );
     // Frequency axis
     const hi = Math.min(HI, (ps.engineInfo?.rate ?? 44100) / 2);
     const span = Math.log(hi / LO);
@@ -122,6 +115,13 @@ export function Spectrogram() {
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillText(`${RANGE_BOTTOM} … ${RANGE_TOP} dBFS`, padL, 6 + ph + 4);
+    hint(
+      padL,
+      6 + ph + 2,
+      110,
+      14,
+      "Spectrogram: time runs right to left, frequency bottom to top, brightness = level (−96…0 dBFS, with the analyzer slope).",
+    );
   });
 
   return <canvas ref={ref} role="img" aria-label="Spectrogram" />;

@@ -106,7 +106,7 @@ export function LoudnessMeter() {
     ctx.textBaseline = "top";
     bars.forEach(([lab, v], i) => {
       const x = barsX + i * (barW + barGap);
-      hint(x - 2, padT, barW + 4, plotH + 16, TIPS[lab]);
+      hint(x - 3, padT + plotH, barW + 6, 16, TIPS[lab]);
       ctx.fillStyle = `rgba(${ink},0.07)`;
       ctx.beginPath();
       ctx.roundRect(x, padT, barW, plotH, 3);
@@ -143,7 +143,6 @@ export function LoudnessMeter() {
     ctx.fillStyle = `rgba(${ink},0.55)`;
     ctx.fillText(`target ${target}`, graphX + graphW, ty - 2);
     hint(graphX + graphW - 70, ty - 14, 70, 18, targetTip(target));
-    hint(graphX, padT, graphW, plotH, TIPS.history);
 
     // History: momentary (faint) + short-term (accent, filled)
     const xAt = (t: number) => graphX + graphW - ((now - t) / HISTORY_S) * graphW;
@@ -191,6 +190,7 @@ export function LoudnessMeter() {
     ctx.textBaseline = "top";
     ctx.fillStyle = `rgba(${ink},0.4)`;
     ctx.fillText("60 s", graphX, padT + plotH + 3);
+    hint(graphX, padT + plotH, 40, 14, TIPS.history);
 
     // Readout
     const rx = w - readW;

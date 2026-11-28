@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { baseName, fileManager, isMac } from "../lib/platform";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSettingsStore, type SettingsTab } from "../store/useSettingsStore";
@@ -146,7 +147,7 @@ function GeneralTab() {
           />
         </Row>
         <Row
-          label="Opening files from Finder"
+          label={`Opening files from ${fileManager}`}
           hint="Double-click, Open With, or dragging files onto EKO."
         >
           <Seg
@@ -182,7 +183,11 @@ function AudioTab() {
       <Section title="Output">
         <Row
           label="Output device"
-          hint="EKO switches the device to each file's sample rate while playing and restores it on quit."
+          hint={
+            isMac
+              ? "EKO switches the device to each file's sample rate while playing and restores it on quit."
+              : "Windows mixes all apps at the device's sample rate (set in Sound settings); other rates are resampled."
+          }
         >
           <select
             className="set-select"
@@ -343,7 +348,7 @@ function LibraryTab() {
           {roots.map((r) => (
             <div key={r} className="set-list__item">
               <div className="set-list__main">
-                <div className="set-list__title">{r.split("/").filter(Boolean).pop()}</div>
+                <div className="set-list__title">{baseName(r)}</div>
                 <div className="set-list__sub">
                   {r}
                   {unavailable.includes(r) && <span className="set-warn"> · not available</span>}
@@ -677,7 +682,8 @@ function ServerForm({ onDone, canCancel }: { onDone: () => void; canCancel: bool
         )}
       </div>
       <div className="set-note">
-        The password is stored in your macOS Keychain, never in plain settings.
+        The password is saved only on this computer, in EKO&apos;s private app data (a file only
+        your user account can read) — never in the regular settings.
       </div>
     </form>
   );
@@ -697,8 +703,8 @@ function AboutTab() {
         <div className="set-about__ver">Version {version || "—"}</div>
         <p>
           A native macOS music player for local files and Navidrome / OpenSubsonic servers. Audio is
-          decoded in Rust (Symphonia) and played through CoreAudio at the file's own sample rate
-          whenever the device supports it.
+          decoded in Rust (Symphonia) and played through CoreAudio on macOS (at the file's own
+          sample rate whenever the device supports it) or WASAPI on Windows.
         </p>
         <p className="set-note">Plays FLAC, ALAC, AAC/M4A, MP3, WAV, AIFF, Ogg Vorbis and CAF.</p>
         <p className="set-note">

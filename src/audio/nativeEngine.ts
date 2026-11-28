@@ -307,6 +307,8 @@ export const nativeEngine = {
   useMeterFeed: () => {
     if (meterUsers++ === 0) {
       meterTimer = setInterval(async () => {
+        // Nothing on screen (window hidden / minimised): don't ask the engine for anything.
+        if (document.hidden) return;
         const f = await invoke<MeterFrame>("engine_meters", { since: meterState.lastSeq }).catch(
           () => null,
         );
@@ -340,6 +342,7 @@ export const nativeEngine = {
   useSpectrumFeed: () => {
     if (specUsers++ === 0) {
       specTimer = setInterval(async () => {
+        if (document.hidden) return;
         const next = await invoke<number[]>("engine_spectrum").catch(() => null);
         if (next) {
           specData = next;
@@ -360,6 +363,7 @@ export const nativeEngine = {
   startBands: () => {
     if (bandTimer) return;
     bandTimer = setInterval(async () => {
+      if (document.hidden) return;
       bandData = await invoke<number[]>("engine_bands").catch(() => bandData);
     }, 40);
   },

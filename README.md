@@ -8,7 +8,7 @@ Rust audio engine · honest bit-perfect playback · calibrated meters · paramet
 
 [![Release](https://img.shields.io/github/v/release/Kindnetteth/Better-EKO?label=download)](https://github.com/Kindnetteth/Better-EKO/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-ef6a1e.svg)](./LICENSE)
-[![Platform: macOS 11+](https://img.shields.io/badge/platform-macOS%2011%2B-2c2b27.svg)](#install)
+[![Platform: macOS 11+ · Windows 10+](https://img.shields.io/badge/platform-macOS%2011%2B%20%C2%B7%20Windows%2010%2B-2c2b27.svg)](#install)
 
 <img src="./docs/screenshots/deck.jpg" alt="Now Playing: artwork, signal path with the bit-perfect seal, live spectrum analyzer and EQ" width="860" />
 
@@ -18,10 +18,20 @@ Rust audio engine · honest bit-perfect playback · calibrated meters · paramet
 
 ## Install
 
-1. Download **`EKO_x.y.z_universal.dmg`** from the [latest release](https://github.com/Kindnetteth/Better-EKO/releases/latest) (Apple Silicon and Intel).
-2. Open it and drag **EKO** into **Applications**.
-3. The first launch only: the app isn't notarized by Apple, so macOS asks before opening it.
-   Open it once, then go to **System Settings ▸ Privacy & Security** and click **Open Anyway**.
+**macOS 11+** — download **`EKO_x.y.z_universal.dmg`** from the
+[latest release](https://github.com/Kindnetteth/Better-EKO/releases/latest) (Apple Silicon and
+Intel), open it and drag **EKO** into **Applications**. First launch only: the app isn't
+notarized by Apple, so open it once, then go to **System Settings ▸ Privacy & Security** and
+click **Open Anyway**.
+
+**Windows 10/11** — download **`EKO_x.y.z_x64-setup.exe`** and run it (installs for your user,
+no admin rights). Windows SmartScreen may warn that the publisher is unknown: click
+**More info ▸ Run anyway**.
+
+> **Windows audio note.** On macOS EKO switches the device to each file's sample rate. Windows
+> mixes every app at one rate (set in *Sound settings ▸ your device ▸ Format*), so other rates
+> are resampled and the signal path says **RESAMPLED** — set the device to your music's rate
+> (e.g. 44.1 kHz) for untouched playback. Exclusive mode isn't supported yet.
 
 After that EKO updates itself: when a new release is out, an **Update** button appears in the top
 bar — one click downloads, installs and relaunches. Updates are signed; EKO refuses anything not
@@ -68,15 +78,18 @@ supported by the decoder.
 - **Open with EKO** — double-click audio files in Finder, use *Open With*, or drop them on the
   window. Files go to the running app and start playing (or queue — your choice in Settings).
 - **Servers** — add a Navidrome / OpenSubsonic server in Settings ▸ Server. EKO remembers it,
-  stores the password in the macOS Keychain and reconnects quietly when the server comes back.
+  keeps the password in its private app data on your computer and reconnects quietly when the
+  server comes back.
   Local playback never needs a server.
-- **Closing the window** keeps the music playing; click the Dock icon to bring it back. ⌘Q quits.
+- **Closing the window** — on macOS the music keeps playing and the Dock icon brings the window
+  back (⌘Q quits); on Windows closing quits.
 - **Shortcuts** — Space play/pause · ← / → seek 5 s · ⇧← / ⇧→ previous / next · ↑ / ↓ volume ·
-  M mute · ⌘O open · ⌘, settings.
+  M mute · ⌘O / Ctrl+O open · ⌘, / Ctrl+, settings.
 
 ## Build from source
 
-Requires macOS 11+, [Rust](https://rustup.rs) (stable) and Node 22.
+Requires [Rust](https://rustup.rs) (stable) and Node 22, on macOS 11+ or Windows 10+ (with the
+[Tauri prerequisites](https://tauri.app/start/prerequisites/)).
 
 ```sh
 npm ci
@@ -89,9 +102,9 @@ Tests: `npm test` (frontend) and `cargo test` in `src-tauri/` (engine, metering,
 ## Releasing (maintainers)
 
 Publish a release on GitHub with a tag like `v0.5.0`. The
-[release workflow](./.github/workflows/release.yml) sets the version from the tag, builds a
-universal app, and attaches the `.dmg` plus the signed update (`latest.json`) that installed
-copies pick up. It needs one repository secret, `TAURI_SIGNING_PRIVATE_KEY`, containing
+[release workflow](./.github/workflows/release.yml) sets the version from the tag, builds the
+universal Mac app and the Windows installer, and attaches them plus the signed updates
+(`latest.json`) that installed copies pick up. It needs one repository secret, `TAURI_SIGNING_PRIVATE_KEY`, containing
 `dev-keys/updater.key` (never commit that file — and keep a backup: without it, installed copies
 can't receive updates). The key has no password, so `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` stays
 unset.
