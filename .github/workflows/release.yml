@@ -10,7 +10,8 @@ name: Release
 #
 # Required repository secrets (Settings ▸ Secrets and variables ▸ Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           — contents of dev-keys/updater.key
-#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  — empty unless you set a password on the key
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  — only if you set a password on the key (leave unset;
+#                                         GitHub doesn't allow empty secrets)
 on:
   release:
     types: [published]

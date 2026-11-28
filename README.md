@@ -91,12 +91,10 @@ Tests: `npm test` (frontend) and `cargo test` in `src-tauri/` (engine, metering,
 Publish a release on GitHub with a tag like `v0.5.0`. The
 [release workflow](./.github/workflows/release.yml) sets the version from the tag, builds a
 universal app, and attaches the `.dmg` plus the signed update (`latest.json`) that installed
-copies pick up. It needs two repository secrets:
-
-| Secret                               | Value                                           |
-| ------------------------------------ | ----------------------------------------------- |
-| `TAURI_SIGNING_PRIVATE_KEY`          | contents of `dev-keys/updater.key` (never commit it) |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | empty (the key has no password)                 |
+copies pick up. It needs one repository secret, `TAURI_SIGNING_PRIVATE_KEY`, containing
+`dev-keys/updater.key` (never commit that file — and keep a backup: without it, installed copies
+can't receive updates). The key has no password, so `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` stays
+unset.
 
 ## Credits & license
 
