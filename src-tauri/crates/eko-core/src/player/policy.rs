@@ -467,6 +467,14 @@ impl PlayerCore {
                 self.detached = Some(Detached::Top);
             }
         }
+        // The playing item's copy goes stale when the frontend updates its gains (loudness
+        // measured after it started); without this, turning normalization on would not
+        // reach the song already playing.
+        if let Some(p) = self.playing.as_mut() {
+            if let Some(i) = self.queue.entries().iter().position(|e| e.uid == p.uid) {
+                p.rg = self.queue.entries()[i].rg;
+            }
+        }
         self.rearm_if_stale(view)
     }
 
@@ -1007,6 +1015,20 @@ mod tests {
             started(&c.command(Command::Toggle, &idle(), 0)),
             Some(("a", 0))
         );
+    }
+
+    #[test]
+    fn a_gain_measured_after_the_track_started_reaches_the_playing_track() {
+        let mut c = core_playing(&["a", "b"], "a");
+        let mut measured = items(&["a", "b"]);
+        measured[0].rg.track_gain = Some(-8.0);
+        c.command(Command::Sync(measured), &playing("a", 5_000), 0);
+        let fx = c.command(
+            Command::SetReplayGain(RgMode::Track),
+            &playing("a", 5_000),
+            0,
+        );
+        assert_eq!(fx, vec![Effect::SetGain { db: Some(-8.0) }]);
     }
 
     #[test]

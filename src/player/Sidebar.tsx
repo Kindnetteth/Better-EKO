@@ -1,3 +1,4 @@
+import { usePlayerStore } from "../store/usePlayerStore";
 import { type ReactNode } from "react";
 import { useUiStore, type LibSection } from "../store/useUiStore";
 import { useIsPro, OfflinePanel } from "@pro";
@@ -98,8 +99,14 @@ export function Sidebar() {
 
   // Read-only output status: the REAL CoreAudio device and the honest seal while playing,
   // otherwise the selected device. Changing it lives in Settings ▸ Audio.
+  // During a re-check, keep naming the device that is playing rather than flashing "Idle".
+  const held = usePlayerStore((s) => (s.engineActive ? s.lastSignalPath : null));
   const device =
-    sp.active && sp.info?.device ? sp.info.device : (sp.outputDevice ?? "System default");
+    sp.active && sp.info?.device
+      ? sp.info.device
+      : held?.output
+        ? held.output.split(" · ")[0]
+        : (sp.outputDevice ?? "System default");
 
   return (
     <aside className="side">
@@ -159,7 +166,7 @@ export function Sidebar() {
             {sp.sealLabel} · {khz(sp.info.rate)}
           </span>
         ) : (
-          <span>Idle</span>
+          <span>{held ? "Checking…" : "Idle"}</span>
         )}
       </div>
     </aside>

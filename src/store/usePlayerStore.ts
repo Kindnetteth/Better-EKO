@@ -227,6 +227,9 @@ interface PlayerState {
    *  render nothing rather than assume anything. Never write this from the frontend —
    *  `refreshSignalPath()` owns it. */
   signalPath: SignalPathReport | null;
+  /** The last confirmed (active) seal, kept while the engine is still playing so the
+   *  Now Playing card can show SOURCE / OUTPUT during a re-check instead of vanishing. */
+  lastSignalPath: SignalPathReport | null;
   outputDevice: string | null; // preferred DAC name (null = system default)
 
   // Output
@@ -634,6 +637,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   engineActive: false,
   engineInfo: null,
   signalPath: null,
+  lastSignalPath: null,
   outputDevice: null,
   volume: 0.8,
   muted: false,
@@ -1129,3 +1133,13 @@ export function resumeMainPoll() {
   startNativePoll();
   if (usePlayerStore.getState().engineActive) nativeEngine.startBands();
 }
+
+// Keep the last confirmed seal for the Now Playing card (see `lastSignalPath`); forget it
+// once nothing is playing.
+usePlayerStore.subscribe((s) => {
+  if (!s.engineActive) {
+    if (s.lastSignalPath) usePlayerStore.setState({ lastSignalPath: null });
+  } else if (s.signalPath?.active && s.signalPath !== s.lastSignalPath) {
+    usePlayerStore.setState({ lastSignalPath: s.signalPath });
+  }
+});

@@ -14,7 +14,14 @@ import { useSignalPath } from "../hooks/useSignalPath";
 const fmtDb = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}`;
 
 export function SignalPath() {
-  const sp = useSignalPath();
+  const live = useSignalPath();
+  // While the engine re-checks the path (track change, settings change), keep showing the
+  // last confirmed SOURCE / OUTPUT with the seal reading "checking" — never a stale claim.
+  const held = usePlayerStore((s) => (s.engineActive ? s.lastSignalPath : null));
+  const sp =
+    live.active || !held
+      ? live
+      : { ...live, ...held, pure: false, sealLabel: "CHECKING…", engineLabel: "" };
   const [open, setOpen] = useState(false);
   const [rgOpen, setRgOpen] = useState(false);
   const [whyOpen, setWhyOpen] = useState(false);

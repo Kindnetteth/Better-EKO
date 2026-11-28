@@ -43,6 +43,9 @@ The project is pre-1.0 — the API and feature set are still settling.
   clicked buttons don't stay highlighted.
 - Visualizer buttons no longer also seek the song.
 - The OUTPUT and NORM menus are no longer hidden behind the analyzer.
+- Turning normalization on applies to the song already playing (it used to wait for the next).
+- The Now Playing signal card keeps showing SOURCE / OUTPUT while the path is re-checked
+  instead of disappearing.
 - Compact player: default artwork for tracks without art, and no dark square corners.
 - About: describes EKO as a macOS and Windows player and links to Better EKO on GitHub.
 
