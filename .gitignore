@@ -34,3 +34,6 @@ src-tauri/examples/
 
 # AI context — local only, never in the public repo
 CLAUDE.md
+
+# iCloud: build folders renamed with .nosync (symlinked back) so they never sync
+node_modules.nosync
