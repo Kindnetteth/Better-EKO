@@ -552,6 +552,12 @@ impl PlayerCore {
             Command::Stop => self.stop(),
             Command::Seek { ms } => {
                 if !view.exists {
+                    // Nothing loaded (the track ended, or playback was stopped): remember
+                    // where the slider was put, so the next start of that track begins there.
+                    let uid = self.relative_uid(view);
+                    if !uid.is_empty() {
+                        self.resume = Some((uid, ms));
+                    }
                     return Vec::new();
                 }
                 vec![
@@ -1004,6 +1010,34 @@ mod tests {
     }
 
     #[test]
+    fn seeking_after_the_track_ended_starts_the_next_play_there() {
+        let mut c = core_playing(&["a", "b"], "a");
+        c.command(Command::Stop, &playing("a", 5), 0);
+        // The slider is dragged to 1:00 while nothing is loaded…
+        assert!(c
+            .command(Command::Seek { ms: 60_000 }, &idle(), 0)
+            .is_empty());
+        // …and Play (either path) starts that track at 1:00, once.
+        assert_eq!(
+            started(&c.command(Command::Play { uid: "a".into() }, &idle(), 0)),
+            Some(("a", 60_000))
+        );
+        c.command(Command::Stop, &playing("a", 61_000), 0);
+        c.command(Command::Seek { ms: 30_000 }, &idle(), 0);
+        assert_eq!(
+            started(&c.command(Command::Toggle, &idle(), 0)),
+            Some(("a", 30_000))
+        );
+        // A different track is not affected.
+        c.command(Command::Stop, &playing("a", 31_000), 0);
+        c.command(Command::Seek { ms: 30_000 }, &idle(), 0);
+        assert_eq!(
+            started(&c.command(Command::Play { uid: "b".into() }, &idle(), 0)),
+            Some(("b", 0))
+        );
+    }
+
+    #[test]
     fn reordering_rearms_a_decoder_that_was_told_the_wrong_next() {
         let mut c = core_playing(&["a", "b", "c"], "a");
         c.next_after("a");
@@ -1178,7 +1212,8 @@ mod tests {
         let mut c = core_playing(&["a", "b"], "a");
         let fx = c.command(Command::Restart, &playing("a", 42_000), 0);
         assert!(
-            fx.iter().any(|e| matches!(e, Effect::Start { uid, start_ms: 42_000, .. } if uid == "a")),
+            fx.iter()
+                .any(|e| matches!(e, Effect::Start { uid, start_ms: 42_000, .. } if uid == "a")),
             "{fx:?}"
         );
     }
@@ -1195,13 +1230,22 @@ mod tests {
             };
             let fx = c.tick(&ended, 0);
             if n < MAX_SKIPS as usize {
-                assert!(started(&fx).is_some(), "skip {n} should start the next item");
+                assert!(
+                    started(&fx).is_some(),
+                    "skip {n} should start the next item"
+                );
             } else {
-                assert!(fx.contains(&Effect::Stop), "should stop after {MAX_SKIPS} skips");
+                assert!(
+                    fx.contains(&Effect::Stop),
+                    "should stop after {MAX_SKIPS} skips"
+                );
             }
             last = (*uid).into();
         }
-        assert_eq!(c.snapshot(&idle(), 0).error.as_deref(), Some("Couldn't play E"));
+        assert_eq!(
+            c.snapshot(&idle(), 0).error.as_deref(),
+            Some("Couldn't play E")
+        );
     }
 
     #[test]

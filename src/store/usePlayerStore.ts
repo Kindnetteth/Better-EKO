@@ -14,7 +14,7 @@ import type {
 import { coverAt } from "../subsonic/nativeSubsonic";
 import { EQ_BAND_COUNT, EQ_PRESETS, FLAT_GAINS, type EqPreset } from "../audio/constants";
 import type { ReplayGainMode, RepeatMode, Track } from "../types";
-import { toQueueItem, withQids } from "./queueItems";
+import { makeRoom, sameSong, toQueueItem, withQids } from "./queueItems";
 import { useHistoryStore } from "./useHistoryStore";
 import { useSettingsStore } from "./useSettingsStore";
 
@@ -794,10 +794,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   // Append to the end of the queue (starts playback if nothing is loaded).
-  addToQueue: (add) => {
-    if (add.length === 0) return;
+  addToQueue: (incoming) => {
+    if (incoming.length === 0) return;
     const empty = get().tracks.length === 0;
-    set((s) => ({ tracks: [...s.tracks, ...withQids(add)] }));
+    const room = makeRoom(get().tracks, get().currentIndex, incoming);
+    if (room.add.length === 0) return;
+    set({ tracks: [...room.tracks, ...withQids(room.add)], currentIndex: room.currentIndex });
     syncQueue();
     if (empty) void get().playAt(0);
   },
@@ -810,9 +812,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       get().setQueue(add, true);
       return;
     }
-    const at = currentIndex != null ? currentIndex + 1 : 0;
-    const inserted = withQids(add);
-    set((s) => ({ tracks: [...s.tracks.slice(0, at), ...inserted, ...s.tracks.slice(at)] }));
+    const room = makeRoom(tracks, currentIndex, add);
+    if (room.add.length === 0) return;
+    const at = room.currentIndex != null ? room.currentIndex + 1 : 0;
+    const inserted = withQids(room.add);
+    set({
+      tracks: [...room.tracks.slice(0, at), ...inserted, ...room.tracks.slice(at)],
+      currentIndex: room.currentIndex,
+    });
     syncQueue();
   },
 
@@ -821,10 +828,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     if (tracks.length === 0) return;
     // Nothing loaded in the engine (the queue finished, or playback was stopped): start the
     // current track again — from wherever the slider was dragged to, not from 0:00.
+    // The engine remembers a slider move made while nothing was loaded and starts there.
     if (!engineActive && currentIndex != null && pendingResumeSec == null) {
       const { currentTime: pos, duration } = get();
+      const from = pos > 0.5 && (!duration || pos < duration - 0.5) ? pos : 0;
+      if (from === 0) await player.seek(0).catch(() => {}); // clear a stale remembered spot
       await get().playAt(currentIndex);
-      if (pos > 0.5 && (!duration || pos < duration - 0.5)) get().seek(pos);
+      set({ currentTime: from });
       return;
     }
     intent();
@@ -930,22 +940,26 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     // (replaying from History / Finder used to stack duplicates in Up Next).
     if (tracks.length === 1) {
       const t = tracks[0];
-      const at = get().tracks.findIndex((q) =>
-        t.subsonicId ? q.subsonicId === t.subsonicId : !q.subsonicId && q.path === t.path,
-      );
+      const at = get().tracks.findIndex((q) => sameSong(q, t));
       if (at >= 0) {
         await get().playAt(at);
         return;
       }
     }
-    // Insert right after the current track (keeping the rest of the queue) and start the
-    // first of them.
-    const { tracks: queue, currentIndex } = get();
-    const at = queue.length === 0 ? 0 : currentIndex != null ? currentIndex + 1 : queue.length;
-    const inserted = withQids(tracks);
-    set((s) => ({ tracks: [...s.tracks.slice(0, at), ...inserted, ...s.tracks.slice(at)] }));
+    // Insert right after the current track (keeping the rest of the queue, minus any of
+    // these songs already in it) and start the first of them.
+    const room = makeRoom(get().tracks, get().currentIndex, tracks);
+    const queue = room.tracks;
+    const at =
+      queue.length === 0 ? 0 : room.currentIndex != null ? room.currentIndex + 1 : queue.length;
+    const inserted = withQids(room.add);
+    set({
+      tracks: [...queue.slice(0, at), ...inserted, ...queue.slice(at)],
+      currentIndex: room.currentIndex,
+    });
     syncQueue();
-    await get().playAt(at);
+    if (inserted.length) await get().playAt(at);
+    else if (room.currentIndex != null) await get().playAt(room.currentIndex);
   },
 
   // Restore a persisted volume (no engine session may exist yet — playAt re-syncs).

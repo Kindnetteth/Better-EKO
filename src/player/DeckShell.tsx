@@ -86,7 +86,7 @@ export function DeckShell() {
     const next = index != null ? tracks[index + 1] : undefined;
     const bigCover = np.coverUrl(800);
     return (
-      <div className="view deck np-simple np-anim">
+      <div key="np-simple" className="view deck np-simple np-anim">
         {/* Ambient backdrop: the artwork itself, blurred and dimmed. */}
         <div className="np-simple__bg" aria-hidden="true">
           {bigCover ? (
@@ -140,7 +140,7 @@ export function DeckShell() {
   }
 
   return (
-    <div className="view deck np-deck np-anim">
+    <div key="np-full" className="view deck np-deck np-anim">
       <section className="np-hero">
         {artButton(false)}
         <div className="np-info">

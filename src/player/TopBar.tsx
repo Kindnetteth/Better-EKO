@@ -4,6 +4,7 @@ import { WindowControls } from "./WindowControls";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useSubsonic } from "../subsonic/useSubsonic";
 import { useUpdaterStore } from "../store/useUpdaterStore";
+import { useVisualizerStore } from "./visualizer/useVisualizerStore";
 // @pro → src/pro-stub in the free build (tier always "free" → no badge); the real
 // license store in the Pro build drives the PRO badge.
 import { useLicenseStore } from "@pro";
@@ -88,6 +89,31 @@ export function TopBar() {
             )}
             SERVER
           </b>
+        </div>
+
+        <div
+          className="icon-btn"
+          title="Visualizer (V)"
+          onClick={() => useVisualizerStore.getState().toggle()}
+          role="button"
+          tabIndex={0}
+          aria-label="Open the visualizer"
+          onKeyDown={(e) =>
+            e.key === "Enter" || e.key === " " ? useVisualizerStore.getState().toggle() : undefined
+          }
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 3l1.6 4.9L18.5 9l-4.9 1.6L12 15.5l-1.6-4.9L5.5 9l4.9-1.1z" />
+            <path d="M19 15l.7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7z" />
+          </svg>
         </div>
 
         <div

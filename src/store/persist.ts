@@ -2,7 +2,7 @@ import { usePlayerStore } from "./usePlayerStore";
 import type { EqMode, ParamBand } from "./usePlayerStore";
 import type { PeqParams } from "../audio/nativeEngine";
 import { useUiStore } from "./useUiStore";
-import { withQids } from "./queueItems";
+import { dedupeQueue, withQids } from "./queueItems";
 import { useSettingsStore } from "./useSettingsStore";
 import type { ReplayGainMode, Track } from "../types";
 
@@ -140,13 +140,18 @@ export async function restoreState() {
         Number.isFinite(t.duration),
     );
     if (allValid) {
-      const idx = Math.min(Math.max(0, ls.index ?? 0), ls.tracks.length - 1);
+      // Older versions could queue the same song several times; restore it once.
+      const clean = dedupeQueue(
+        ls.tracks,
+        Math.min(Math.max(0, ls.index ?? 0), ls.tracks.length - 1),
+      );
+      const idx = clean.currentIndex ?? 0;
       const pos = Math.max(0, ls.positionSec || 0);
       usePlayerStore.setState({
-        tracks: withQids(ls.tracks),
+        tracks: withQids(clean.tracks),
         currentIndex: idx,
         currentTime: pos,
-        duration: ls.tracks[idx]?.duration || 0,
+        duration: clean.tracks[idx]?.duration || 0,
         pendingResumeSec: pos > 1 ? pos : null,
         isPlaying: false,
         engineActive: false,

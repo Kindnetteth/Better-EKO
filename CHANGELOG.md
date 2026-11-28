@@ -20,6 +20,7 @@ The project is pre-1.0 — the API and feature set are still settling.
   instead of hard-clipping.
 - Click the signal-path seal to see *why*: resampled, EQ, volume, normalized.
 - Windows: **Play next in EKO** in Explorer's right-click menu for audio files.
+- A visualizer button in the top bar.
 
 ### Changed
 - Volume, seek, pause and resume are click-free (short fades and gain smoothing). The output is
@@ -30,6 +31,8 @@ The project is pre-1.0 — the API and feature set are still settling.
 - Repeat-one shows a “1” on the repeat button.
 - Clicking the now-playing strip while on Now Playing switches between the simple and
   advanced views, with a transition. The simple view is redesigned.
+- Up Next never holds the same song twice; adding one that is already there moves it, and
+  older saved queues are cleaned on launch.
 - Compact player: default artwork for tracks without art, and no dark square corners.
 - About: describes EKO as a macOS and Windows player and links to Better EKO on GitHub.
 

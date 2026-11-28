@@ -1436,11 +1436,34 @@ button.np-art:hover {
   }
 }
 
-/* Switching between the full and simple view: a short fade-and-settle. */
+/* Switching between the full and simple view (each view is keyed, so it mounts fresh and
+   these play every time): the view fades and settles, then its parts follow in sequence. */
 @keyframes np-in {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.99);
+    transform: translateY(18px) scale(0.97);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes np-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes np-art-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
   }
   to {
     opacity: 1;
@@ -1448,11 +1471,44 @@ button.np-art:hover {
   }
 }
 .np-anim {
-  animation: np-in 0.26s cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: np-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.np-simple.np-anim .np-simple__bg {
+  animation: fade 0.7s ease both;
+}
+.np-simple.np-anim .np-simple__body > :first-child,
+.np-deck.np-anim .np-hero > :first-child {
+  animation: np-art-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s both;
+}
+.np-simple.np-anim .np-simple__info > *,
+.np-deck.np-anim .np-hero > :not(:first-child),
+.np-deck.np-anim > :not(.np-hero) {
+  animation: np-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.np-simple.np-anim .np-simple__info > :nth-child(1),
+.np-deck.np-anim .np-hero > :nth-child(2) {
+  animation-delay: 0.1s;
+}
+.np-simple.np-anim .np-simple__info > :nth-child(2),
+.np-deck.np-anim > :nth-child(2) {
+  animation-delay: 0.15s;
+}
+.np-simple.np-anim .np-simple__info > :nth-child(3),
+.np-deck.np-anim > :nth-child(3) {
+  animation-delay: 0.2s;
+}
+.np-simple.np-anim .np-simple__info > :nth-child(4),
+.np-deck.np-anim > :nth-child(4) {
+  animation-delay: 0.25s;
+}
+.np-simple.np-anim .np-simple__info > :nth-child(n + 5),
+.np-deck.np-anim > :nth-child(n + 5) {
+  animation-delay: 0.3s;
 }
 @media (prefers-reduced-motion: reduce) {
-  .np-anim {
-    animation: none;
+  .np-anim,
+  .np-anim * {
+    animation: none !important;
   }
 }
 

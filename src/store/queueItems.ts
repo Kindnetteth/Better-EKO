@@ -13,6 +13,49 @@ export function withQids(tracks: Track[]): Track[] {
   return tracks.map((t) => ({ ...t, qid: `q${++nextQid}` }));
 }
 
+/** The same song: same server id, or the same local file. */
+export function sameSong(a: Track, b: Track): boolean {
+  if (a.subsonicId || b.subsonicId) return !!a.subsonicId && a.subsonicId === b.subsonicId;
+  return !!a.path && a.path === b.path;
+}
+
+/**
+ * Make room for `add` without duplicating anything: songs already in the queue are taken
+ * out (they move to where `add` puts them), except the one playing, which stays put and is
+ * dropped from `add` instead. Returns the trimmed queue, where the current entry now is,
+ * and what is left to insert.
+ */
+export function makeRoom(
+  tracks: Track[],
+  currentIndex: number | null,
+  add: Track[],
+): { tracks: Track[]; currentIndex: number | null; add: Track[] } {
+  const cur = currentIndex != null ? tracks[currentIndex] : undefined;
+  const fresh: Track[] = [];
+  for (const t of add) {
+    if (cur && sameSong(t, cur)) continue;
+    if (fresh.some((f) => sameSong(f, t))) continue;
+    fresh.push(t);
+  }
+  const kept = tracks.filter((q) => q === cur || !fresh.some((t) => sameSong(t, q)));
+  return { tracks: kept, currentIndex: cur ? kept.indexOf(cur) : null, add: fresh };
+}
+
+/** Remove repeats of a song from a queue (the current entry wins, then the first one). */
+export function dedupeQueue(
+  tracks: Track[],
+  currentIndex: number | null,
+): { tracks: Track[]; currentIndex: number | null } {
+  const cur = currentIndex != null ? tracks[currentIndex] : undefined;
+  const out: Track[] = [];
+  for (const t of tracks) {
+    const dup = out.findIndex((o) => sameSong(o, t));
+    if (dup < 0) out.push(t);
+    else if (t === cur) out[dup] = t;
+  }
+  return { tracks: out, currentIndex: cur ? out.indexOf(cur) : null };
+}
+
 /**
  * The engine's copy of a queued track: how to play it, and what to show while it plays.
  *
