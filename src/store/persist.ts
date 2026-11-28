@@ -121,7 +121,9 @@ export async function restoreState() {
   // Route zoom through setZoom so old/out-of-range values get clamped + snapped.
   useUiStore.getState().setZoom(data.zoom ?? 2);
 
-  usePlayerStore.setState({ replayGainMode: data.replayGainMode ?? "off" });
+  // Normalization is on/off now; the old album mode becomes on.
+  const rg = data.replayGainMode ?? "off";
+  usePlayerStore.setState({ replayGainMode: rg === "album" ? "track" : rg });
   if (data.scrobbleEnabled !== undefined) {
     usePlayerStore.setState({ scrobbleEnabled: data.scrobbleEnabled });
   }

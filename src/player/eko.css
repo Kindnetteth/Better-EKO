@@ -1680,3 +1680,9 @@ button.np-art:hover {
   color: var(--accent);
   font-weight: 600;
 }
+.norm-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 0 4px;
+}

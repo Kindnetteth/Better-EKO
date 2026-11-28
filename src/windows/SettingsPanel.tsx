@@ -12,7 +12,6 @@ import { useSubsonic } from "../subsonic/useSubsonic";
 import { useSignalPath } from "../hooks/useSignalPath";
 import { UpdatePanel } from "../player/UpdatePanel";
 import { UPDATER_ENABLED } from "../store/useUpdaterStore";
-import type { ReplayGainMode } from "../types";
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "general", label: "General" },
@@ -218,22 +217,21 @@ function AudioTab() {
       <Section title="Volume normalization">
         <Row
           label="Normalize volume"
-          hint="Like Spotify's and Apple Music's normalization: every song plays at the same perceived loudness. Each file is measured once (EBU R128) and only its overall level changes. “Albums” uses one level per album so quiet tracks stay quiet. Off plays files exactly as mastered."
+          hint="Like Spotify's and Apple Music's normalization: every song plays at the same perceived loudness. Each file is measured once (EBU R128) and only its overall level changes. Off plays files exactly as mastered."
         >
-          <Seg<ReplayGainMode>
+          <Seg<"off" | "on">
             label="Normalize"
-            value={sp.replayGainMode}
+            value={sp.replayGainMode === "off" ? "off" : "on"}
             options={[
               ["off", "Off"],
-              ["track", "Every song"],
-              ["album", "Albums"],
+              ["on", "On"],
             ]}
-            onChange={sp.setReplayGainMode}
+            onChange={(v) => sp.setReplayGainMode(v === "on" ? "track" : "off")}
           />
         </Row>
         <Row
           label="Target loudness"
-          hint="−14 LUFS matches Spotify/YouTube, −16 Apple Music, −18 leaves the most headroom. Boosts stop before peaks would pass −1 dBTP, so nothing clips."
+          hint="−14 LUFS is the streaming standard (Spotify, YouTube, Tidal), −16 is Apple Music, −18 leaves the most headroom. Boosts stop before peaks would pass −1 dBTP, so nothing clips."
         >
           <Seg
             label="Target loudness"

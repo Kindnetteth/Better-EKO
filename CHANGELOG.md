@@ -13,9 +13,10 @@ The project is pre-1.0 — the API and feature set are still settling.
   the engine output. Press V or use Visualizer ▸ On. Keys: ←/→ presets, R random, F favourite,
   X hide, N name, Esc close. It has its own **Visualizer** tab in Settings (auto-change, blend,
   quality, favourites only, restore hidden presets). Meters now have their own **Meters** tab.
-- **Volume normalization** replaces ReplayGain. Each file is measured once (EBU R128 loudness
-  and 4× true peak) and cached. Track or album mode, a −14/−16/−18 LUFS target, and a gain
-  that never pushes a peak above −1 dBTP. Server tracks use their ReplayGain tags.
+- **Volume normalization** replaces ReplayGain: a simple on/off, like streaming services.
+  Each file is measured once (EBU R128 loudness and 4× true peak) and cached. The target
+  defaults to −14 LUFS (the streaming standard; −16 and −18 available), and the gain never
+  pushes a peak above −1 dBTP. Server tracks use their ReplayGain tags.
 - **Soft clipper** on the output (Settings ▸ Audio, on by default). EQ boosts saturate gently
   instead of hard-clipping.
 - Click the signal-path seal to see *why*: resampled, EQ, volume, normalized.

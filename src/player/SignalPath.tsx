@@ -44,7 +44,7 @@ export function SignalPath() {
     setOpen(false);
   };
   // The menu stays open, so the readout below shows what the choice did.
-  const pickRg = (m: "off" | "track" | "album") => sp.setReplayGainMode(m);
+  const pickRg = (m: "off" | "track") => sp.setReplayGainMode(m);
 
   return (
     <div
@@ -147,17 +147,21 @@ export function SignalPath() {
                 Each file is measured once (EBU R128 loudness and true peak) and only its overall
                 level is changed. Boosts stop before a peak would clip.
               </p>
-              <div className={`mi${mode === "off" ? " on" : ""}`} onClick={() => pickRg("off")}>
-                <b>Off</b>
-                <span>Play files exactly as mastered (keeps bit-perfect)</span>
-              </div>
-              <div className={`mi${mode === "track" ? " on" : ""}`} onClick={() => pickRg("track")}>
-                <b>Every song</b>
-                <span>Each song brought to the target</span>
-              </div>
-              <div className={`mi${mode === "album" ? " on" : ""}`} onClick={() => pickRg("album")}>
-                <b>Albums as a whole</b>
-                <span>One level per album, so quiet tracks stay quiet</span>
+              <div className="norm-switch">
+                <button
+                  className={`norm-target${mode === "off" ? " on" : ""}`}
+                  onClick={() => pickRg("off")}
+                >
+                  <b>Off</b>
+                  <span>As mastered</span>
+                </button>
+                <button
+                  className={`norm-target${mode !== "off" ? " on" : ""}`}
+                  onClick={() => pickRg("track")}
+                >
+                  <b>On</b>
+                  <span>Even loudness</span>
+                </button>
               </div>
               <div className="norm-sep" />
               <div className="norm-label">Target loudness</div>

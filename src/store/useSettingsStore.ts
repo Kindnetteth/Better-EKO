@@ -68,7 +68,9 @@ const SCHEMA = {
   recordHistory: { def: true, ok: isBool } as Spec<boolean>,
   // Audio
   softClip: { def: true, ok: isBool } as Spec<boolean>,
-  normalizeTarget: { def: -16, ok: oneOf(-14, -16, -18) } as Spec<NormalizeTarget>,
+  normalizeTarget: { def: -14, ok: oneOf(-14, -16, -18) } as Spec<NormalizeTarget>,
+  /** Set once the −14 LUFS default has been applied over the old −16 default. */
+  normDefault14: { def: false, ok: isBool } as Spec<boolean>,
   // Visualizer
   vizCycle: { def: 30, ok: oneOf(0, 15, 30, 60, 120) } as Spec<VizCycle>,
   vizBlend: { def: 2.7, ok: isNum } as Spec<number>,
@@ -95,6 +97,12 @@ function load(): Persisted {
   for (const k of KEYS) {
     const spec = SCHEMA[k] as Spec<unknown>;
     out[k] = spec.ok(raw[k]) ? raw[k] : spec.def;
+  }
+  // −14 LUFS (the streaming standard) replaced −16 as the default: move anyone still on
+  // the old default over, once.
+  if (!out.normDefault14) {
+    if (out.normalizeTarget === -16) out.normalizeTarget = -14;
+    out.normDefault14 = true;
   }
   return out as Persisted;
 }
