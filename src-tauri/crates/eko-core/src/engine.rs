@@ -737,7 +737,7 @@ fn pick_config(
             .filter(|c| c.channels() as usize >= channels)
             .min_by_key(|c| c.channels());
         if let Some(c) = exact.or(wider) {
-            return Ok(c.clone().with_sample_rate(cpal::SampleRate(rate)).config());
+            return Ok((*c).with_sample_rate(cpal::SampleRate(rate)).config());
         }
     }
     device
@@ -1304,7 +1304,13 @@ fn decode_and_play(
                                     x = coeffs[b].process(&mut band_state[b][cc], x);
                                 }
                             }
-                            let y = x * rg;
+                            let mut y = x * rg;
+                            if !y.is_finite() {
+                                // A filter blew up: output silence for this sample and clear
+                                // the EQ state so it recovers instead of staying NaN.
+                                y = 0.0;
+                                band_state = [[(0.0, 0.0); MAX_CH]; MAX_BAND_STATE];
+                            }
                             tap.put(t, y);
                             t += 1;
                             frame[c] = y * vol;

@@ -78,8 +78,12 @@ impl PeqBand {
         let q = self.q.clamp(0.025, 40.0);
         match self.kind {
             PeqKind::Bell => out[0] = Biquad::peaking(f, q, self.gain, fs),
-            PeqKind::LowShelf => out[0] = Biquad::low_shelf(f, q.min(4.0), self.gain, fs),
-            PeqKind::HighShelf => out[0] = Biquad::high_shelf(f, q.min(4.0), self.gain, fs),
+            PeqKind::LowShelf => {
+                out[0] = Biquad::low_shelf(f, shelf_q(q, self.gain), self.gain, fs)
+            }
+            PeqKind::HighShelf => {
+                out[0] = Biquad::high_shelf(f, shelf_q(q, self.gain), self.gain, fs)
+            }
             PeqKind::Notch => out[0] = Biquad::notch(f, q, fs),
             PeqKind::LowCut | PeqKind::HighCut => {
                 let qs = butterworth_qs(self.slope);
@@ -98,6 +102,19 @@ impl PeqBand {
         }
         1
     }
+}
+
+/// The largest shelf "Q" (slope) that is valid for `gain_db`.
+///
+/// The RBJ shelf takes `sqrt((A + 1/A)(1/Q − 1) + 2)`. Past this Q the radicand goes
+/// negative and the coefficients become NaN — which silences the output and poisons the
+/// filter state (it was reachable by cranking a big shelf's Q). The cap sits just below
+/// the limit, where the shelf is at its steepest with a small resonant bump.
+pub fn shelf_q(q: f32, gain_db: f32) -> f32 {
+    let a = 10f32.powf(gain_db / 40.0);
+    let s = a + 1.0 / a; // ≥ 2
+    let q_max = if s > 2.0 + 1e-6 { 0.98 / (1.0 - 2.0 / s) } else { 4.0 };
+    q.min(q_max).min(4.0)
 }
 
 /// Per-section Q values for an even-order Butterworth filter, lowest Q first.
@@ -140,6 +157,10 @@ impl PeqParams {
         for b in self.bands.iter().take(MAX_PEQ_BANDS) {
             let k = b.sections(fs, &mut tmp);
             for s in &tmp[..k] {
+                // Never hand the audio thread a filter that produces NaN/inf.
+                if !s.is_finite() {
+                    continue;
+                }
                 if n < MAX_PEQ_STAGES {
                     out[n] = *s;
                     n += 1;
@@ -187,13 +208,33 @@ mod tests {
             let p = PeqParams {
                 enabled: true,
                 preamp: 0.0,
-                bands: vec![band(PeqKind::LowCut, 1000.0, 0.0, 0.7071, slope)],
+                bands: vec![band(PeqKind::LowCut, 1000.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, slope)],
             };
             let r = p.response_db(&[1000.0, 250.0, 10_000.0], 96_000.0);
             assert!((r[0] + 3.01).abs() < 0.15, "{slope}: corner {}", r[0]);
             // Two octaves below: about 2 × slope.
             assert!((r[1] + 2.0 * octave_down).abs() < 2.0, "{slope}: {} at 250 Hz", r[1]);
             assert!(r[2].abs() < 0.1, "{slope}: passband {}", r[2]);
+        }
+    }
+
+    #[test]
+    fn cranked_shelves_never_produce_nan() {
+        for kind in [PeqKind::LowShelf, PeqKind::HighShelf] {
+            for gain in [-24.0f32, -18.0, -6.0, 6.0, 18.0, 24.0] {
+                for q in [0.1f32, 0.71, 2.0, 4.0, 10.0, 40.0] {
+                    let p = PeqParams {
+                        enabled: true,
+                        preamp: 0.0,
+                        bands: vec![band(kind, 200.0, gain, q, 12)],
+                    };
+                    let (c, n) = p.build(48_000.0);
+                    assert_eq!(n, 1, "{kind:?} {gain} dB Q {q} was dropped");
+                    assert!(c[0].is_finite(), "{kind:?} {gain} dB Q {q}");
+                    let r = p.response_db(&[20.0, 200.0, 2000.0, 20_000.0], 48_000.0);
+                    assert!(r.iter().all(|v| v.is_finite()), "{kind:?} {gain} {q}: {r:?}");
+                }
+            }
         }
     }
 

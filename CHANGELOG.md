@@ -54,6 +54,15 @@ Everything below reflects what has been built and verified to compile and run.
   track.
 - ReplayGain switches to the next track's gain at the exact gapless seam sample (it could lag
   by a player tick before).
+- Updates now come from github.com/Kindnetteth/Better-EKO releases, signed with this project's
+  own key; an Update button appears in the top bar when one is available. Publishing a GitHub
+  release builds the universal `.dmg` automatically.
+- Advanced EQ: bands are placed by clicking the curve (ghost node preview) or double-clicking;
+  shelves sit between the edge cut zones and the bell area.
+- Hover explanations on meter readouts (M / S / I, LRA, true peak, correlation …).
+- Click the artwork in Now Playing for a simple big-cover view.
+- Tracks without artwork show a default cover instead of a grey square.
+- 3-band waveform uses saturated colours.
 - Now Playing redesigned: larger artwork with a placeholder, readable title and artist/album
   (folder name for untagged files), queue position, and a slimmer signal-path line. The EQ gets
   a dB scale, a 0 dB detent, per-band gain readouts, 0.5 dB snapping, double-click to reset,
@@ -62,6 +71,9 @@ Everything below reflects what has been built and verified to compile and run.
   instead of stopping playback (up to 3 in a row).
 
 ### Fixed
+- A boosted shelf with a high Q produced NaN filter coefficients, which silenced playback until
+  the EQ was reset. Shelf Q is now capped to its valid range, invalid filters are never used, and
+  the audio thread recovers from any non-finite sample.
 - The spectrum's lowest bands all read the same FFT bin (1024-point FFT, 43 Hz bins), bands were
   not tied to real frequencies, levels were uncalibrated, and the window sat ahead of the
   playhead. All four are fixed.

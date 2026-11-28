@@ -21,7 +21,7 @@ export function StereoMeter() {
   const peaks = useRef([-120, -120]);
   const lastSeq = useRef(-1);
 
-  const ref = useCanvasLoop(({ ctx, w, h, dt, ink }) => {
+  const ref = useCanvasLoop(({ ctx, w, h, dt, ink, hint }) => {
     const fr = nativeEngine.meters().frame;
     const style = useSettingsStore.getState().stereoStyle;
     const s = Math.max(0.8, Math.min(1.3, h / 190));
@@ -158,9 +158,25 @@ export function StereoMeter() {
       ctx.fillText("R", sx + R * 1.55, sy + R * 0.45);
     }
     ctx.drawImage(ph, sx, sy, scopeW, scopeH);
+    hint(
+      sx,
+      sy,
+      scopeW,
+      scopeH,
+      polar
+        ? "Stereo image. Straight up = mono (centre). Toward L / R = panned. Toward the flat edge = out of phase (cancels in mono). Distance from the centre = level (−48…0 dBFS). Red = lows, green = mids, blue = highs."
+        : "Goniometer (Lissajous). A vertical line = mono, a horizontal line = out of phase, a round cloud = wide stereo. Red = lows, green = mids, blue = highs.",
+    );
 
     // Correlation bar under the scope
     const by = h - corrH + 2;
+    hint(
+      sx,
+      by - 4,
+      scopeW,
+      corrH,
+      "Phase correlation. +1 = mono / fully in phase. 0 = wide, unrelated left and right. Below 0 = out of phase: parts of the mix will cancel when played in mono (phone speakers, clubs).",
+    );
     const bx = sx;
     const bw = scopeW;
     ctx.fillStyle = `rgba(${ink},0.08)`;
@@ -191,6 +207,13 @@ export function StereoMeter() {
 
     // L/R peak meters (−60…0 dBFS)
     const mx = w - meterW + 4;
+    hint(
+      mx,
+      0,
+      meterW,
+      h,
+      "Sample peak per channel (dBFS). Red near the top means within 1 dB of full scale.",
+    );
     const mTop = 6;
     const mH = h - mTop - Math.round(16 * s);
     const yOf = (db: number) => mTop + (Math.min(0, -Math.max(-60, db)) / 60) * mH;

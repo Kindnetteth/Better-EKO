@@ -11,6 +11,8 @@ import { usePlayerStore } from "../store/usePlayerStore";
 import type { Track } from "../types";
 import { formatTime } from "../lib/format";
 import { AdvancedEq } from "./AdvancedEq";
+import { useSettingsStore } from "../store/useSettingsStore";
+import { useSignalPath } from "../hooks/useSignalPath";
 
 /**
  * Now Playing: artwork + track info + signal path, the spectrum analyzer, then the EQ. The
@@ -51,24 +53,73 @@ export function DeckShell() {
   const sub = cur
     ? [cur.artist, cur.album].filter(Boolean).join(" — ") || folder || "Unknown artist"
     : "Pick something to play";
-  const cover = np.coverUrl(400);
+  const simpleView = useSettingsStore((s) => s.npSimple);
+  const tracks = usePlayerStore((s) => s.tracks);
+  const engineInfo = usePlayerStore((s) => s.engineInfo);
+  const seal = useSignalPath();
+
+  /** Artwork that toggles between the full deck and the simple view. */
+  const artButton = (simple: boolean) => (
+    <button
+      className={simple ? "np-art np-art--big" : "np-art"}
+      onClick={() => useSettingsStore.getState().set("npSimple", !simple)}
+      title={simple ? "Show the full Now Playing" : "Show a simpler Now Playing"}
+      aria-label={simple ? "Show the full Now Playing" : "Show a simpler Now Playing"}
+    >
+      {np.coverUrl(simple ? 800 : 400) ? (
+        <img src={np.coverUrl(simple ? 800 : 400) ?? ""} alt="" />
+      ) : np.coverPath ? (
+        <LocalCover path={np.coverPath} />
+      ) : null}
+      {/* Shown behind the image; visible only when there is no artwork. */}
+      <svg className="np-art__ph" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V5l12-2v13" />
+        <circle cx="6" cy="18" r="3" />
+        <circle cx="18" cy="16" r="3" />
+      </svg>
+    </button>
+  );
+
+  if (simpleView) {
+    const next = index != null ? tracks[index + 1] : undefined;
+    return (
+      <div className="view deck np-simple">
+        {artButton(true)}
+        <div className="np-simple__info">
+          <h1 className="np-title">
+            <Marquee text={cur?.title ?? "EKO"} />
+          </h1>
+          <div className="np-sub">{sub}</div>
+          <div className="np-meta">
+            {kind && <span className="chip">{kind}</span>}
+            {engineInfo?.srcRate ? (
+              <span className="chip">
+                {(engineInfo.srcRate / 1000).toFixed(engineInfo.srcRate % 1000 ? 1 : 0)} kHz
+                {engineInfo.bits ? ` · ${engineInfo.bits}-bit` : ""}
+              </span>
+            ) : null}
+            {seal.active && (
+              <span className={`chip${seal.pure ? " chip--ok" : ""}`} title={seal.engineLabel}>
+                {seal.sealLabel}
+              </span>
+            )}
+          </div>
+          {next && (
+            <div className="np-next">
+              <span>Up next</span>
+              {next.title ?? next.path.split("/").pop()}
+              {next.artist ? ` — ${next.artist}` : ""}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="view deck np-deck">
       <section className="np-hero">
-        <div className="np-art">
-          {cover ? (
-            <img src={cover} alt="" />
-          ) : np.coverPath ? (
-            <LocalCover path={np.coverPath} />
-          ) : null}
-          {/* Shown behind the image; visible only when there is no artwork. */}
-          <svg className="np-art__ph" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M9 18V5l12-2v13" />
-            <circle cx="6" cy="18" r="3" />
-            <circle cx="18" cy="16" r="3" />
-          </svg>
-        </div>
+        {artButton(false)}
         <div className="np-info">
           <div className="np-kicker">
             <span className={`eqglyph${isPlaying ? "" : " paused"}`} aria-hidden="true">

@@ -17,6 +17,21 @@ const TOP = 0;
 const BOTTOM = -48;
 const HISTORY_S = 60;
 
+const TIPS: Record<string, string> = {
+  M: "Momentary loudness (M): the last 400 ms, in LUFS. Reacts quickly — good for spotting loud moments.",
+  S: "Short-term loudness (S): the last 3 seconds, in LUFS. Smoother; closest to how loud a passage feels.",
+  I: "Integrated loudness (I): the whole track since it started, in LUFS (gated, per EBU R128). This is the number streaming services normalise to.",
+  "Short-term": "Short-term loudness: the last 3 seconds, in LUFS.",
+  Momentary: "Momentary loudness: the last 400 ms, in LUFS.",
+  Range:
+    "Loudness range (LRA): how much the loudness varies over the track, in LU. Low = consistent/compressed, high = dynamic.",
+  "True peak":
+    "True peak: the highest level reached, including peaks between samples (4× oversampled), in dBTP. Above −1 dBTP can distort after MP3/AAC encoding.",
+  history: "Short-term loudness (accent) and momentary loudness (grey) over the last 60 seconds.",
+};
+const targetTip = (t: number) =>
+  `Target ${t} LUFS. −14 is typical for Spotify/YouTube, −16 Apple Music and podcasts, −23 EBU broadcast. Bars turn red above it. Change it in Settings ▸ Audio.`;
+
 let accentCache = { at: 0, v: "120,110,255" };
 function accent(el: HTMLCanvasElement): string {
   const now = performance.now();
@@ -35,7 +50,7 @@ export function LoudnessMeter() {
   const lastSeq = useRef(-1);
   const shown = useRef({ at: 0, frame: nativeEngine.meters().frame });
 
-  const ref = useCanvasLoop(({ ctx, w, h, ink }) => {
+  const ref = useCanvasLoop(({ ctx, w, h, ink, hint }) => {
     const fr = nativeEngine.meters().frame;
     const target = useSettingsStore.getState().loudnessTarget;
     const now = performance.now() / 1000;
@@ -91,6 +106,7 @@ export function LoudnessMeter() {
     ctx.textBaseline = "top";
     bars.forEach(([lab, v], i) => {
       const x = barsX + i * (barW + barGap);
+      hint(x - 2, padT, barW + 4, plotH + 16, TIPS[lab]);
       ctx.fillStyle = `rgba(${ink},0.07)`;
       ctx.beginPath();
       ctx.roundRect(x, padT, barW, plotH, 3);
@@ -126,6 +142,8 @@ export function LoudnessMeter() {
     ctx.textBaseline = "bottom";
     ctx.fillStyle = `rgba(${ink},0.55)`;
     ctx.fillText(`target ${target}`, graphX + graphW, ty - 2);
+    hint(graphX + graphW - 70, ty - 14, 70, 18, targetTip(target));
+    hint(graphX, padT, graphW, plotH, TIPS.history);
 
     // History: momentary (faint) + short-term (accent, filled)
     const xAt = (t: number) => graphX + graphW - ((now - t) / HISTORY_S) * graphW;
@@ -185,6 +203,7 @@ export function LoudnessMeter() {
     ctx.font = `700 ${Math.round(big)}px ui-monospace, SF Mono, Menlo, monospace`;
     ctx.fillStyle = `rgba(${ink},0.95)`;
     ctx.fillText(fmtDb(num?.integrated), rx, y);
+    hint(rx, y - big, readW, big + 4, TIPS.I);
     const iw = ctx.measureText(fmtDb(num?.integrated)).width;
     ctx.font = mono(10, 600);
     ctx.fillStyle = `rgba(${ink},0.5)`;
@@ -200,6 +219,7 @@ export function LoudnessMeter() {
     for (const [k, v, hot] of rows) {
       y += rowH;
       if (y > h - 2) break;
+      hint(rx, y - rowH + 3, readW, rowH, TIPS[k]);
       ctx.font = mono(10);
       ctx.fillStyle = `rgba(${ink},0.5)`;
       ctx.fillText(k, rx, y);

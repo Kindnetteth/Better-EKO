@@ -38,7 +38,7 @@ export function SpectrumAnalyzer({ className }: { className?: string }) {
 
   useEffect(() => nativeEngine.useSpectrumFeed(), []);
 
-  const ref = useCanvasLoop(({ ctx, w, h, dt, ink }) => {
+  const ref = useCanvasLoop(({ ctx, w, h, dt, ink, hint }) => {
     const s = st.current;
     const { spectrumColors, spectrumSlope, spectrumPeaks, spectrumStyle } =
       useSettingsStore.getState();
@@ -69,6 +69,27 @@ export function SpectrumAnalyzer({ className }: { className?: string }) {
 
     ctx.clearRect(0, 0, w, h);
 
+    if (spectrumSlope) {
+      ctx.font = "9px ui-monospace, SF Mono, Menlo, monospace";
+      ctx.fillStyle = `rgba(${ink},0.35)`;
+      ctx.textAlign = "right";
+      ctx.textBaseline = "top";
+      ctx.fillText(`slope ${spectrumSlope} dB/oct`, padL + pw - 4, padT + 2);
+      hint(
+        padL + pw - 110,
+        padT,
+        110,
+        14,
+        `Display tilt of ${spectrumSlope} dB/octave around 1 kHz, so a balanced mix reads roughly flat. Levels at 1 kHz are unchanged. Set it in Settings ▸ Audio.`,
+      );
+    }
+    hint(
+      0,
+      padT,
+      padL,
+      ph,
+      "Level in dBFS (0 = digital full scale). Hover over the spectrum for an exact reading.",
+    );
     // Grid
     ctx.font = "9px ui-monospace, SF Mono, Menlo, monospace";
     ctx.lineWidth = 1;

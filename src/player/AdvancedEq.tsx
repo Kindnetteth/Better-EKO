@@ -10,10 +10,10 @@ import { useContextMenu, type MenuItem } from "./ContextMenu";
  * Advanced EQ: an 8-band parametric editor in the style of a modern plugin EQ.
  *
  * Graph: log 20 Hz–20 kHz, selectable ±6/12/18/30 dB range, the live post-EQ spectrum behind
- * the curve, each band's contribution tinted, the combined response on top, and the selected
- * bell's bandwidth marked. The curve uses the same formulas the engine runs (`peqMath.ts`).
+ * the curve, each band's contribution tinted, and the combined response on top. The curve uses the same formulas the engine runs (`peqMath.ts`).
  *
- *  • Click empty space and drag: create a band (near the left/right edge: a low/high cut).
+ *  • Click ON the curve (a ghost node shows where) or double-click anywhere: add a band. The
+ *    position decides the type — cut at the very edges, shelf just inside, bell elsewhere.
  *  • Drag a node: frequency / gain (⇧ for fine).   • Scroll on a node: Q (the page won't move).
  *  • Double-click a node: reset gain.   • ⌥-click or ⌫: delete.   • Right-click: type / slope.
  */
@@ -42,8 +42,21 @@ const KINDS: [PeqKind, string][] = [
 const RANGES: EqRange[] = [6, 12, 18, 30];
 const N_POINTS = 320;
 const FREQS = Array.from({ length: N_POINTS }, (_, i) => LO * (HI / LO) ** (i / (N_POINTS - 1)));
-/** Fraction of the width at each edge where a click creates a cut instead of a bell. */
-const EDGE = 0.06;
+/** Zones across the width that decide what a new band is: cut at the very edges, shelf
+ *  just inside them, bell everywhere else (most of the graph). */
+const CUT_ZONE = 0.035;
+const SHELF_ZONE = 0.11;
+/** How close (px) to the curve the pointer must be to place a band on it. */
+const CURVE_PICK = 9;
+
+/** The band a click at width-fraction `frac` creates. */
+function kindForZone(frac: number): PeqKind {
+  if (frac < CUT_ZONE) return "lowCut";
+  if (frac < SHELF_ZONE) return "lowShelf";
+  if (frac > 1 - CUT_ZONE) return "highCut";
+  if (frac > 1 - SHELF_ZONE) return "highShelf";
+  return "bell";
+}
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const fmtHz = (f: number) =>
@@ -97,6 +110,8 @@ export function AdvancedEq() {
     created: number;
   } | null>(null);
   const hover = useRef<number | null>(null);
+  /** Where a click would place a new band (on the curve), or null. */
+  const ghost = useRef<{ x: number; y: number; kind: PeqKind } | null>(null);
   /** When the last band was created by a click (so the dblclick that follows is ignored). */
   const lastCreated = useRef(0);
   const { open: openMenu, menu } = useContextMenu();
@@ -177,10 +192,13 @@ export function AdvancedEq() {
       ctx.fill();
     }
 
-    // Edge zones hint (where a click creates a cut).
-    ctx.fillStyle = `rgba(${ink},0.025)`;
-    ctx.fillRect(g.padL, g.padT, g.pw * EDGE, g.ph);
-    ctx.fillRect(g.padL + g.pw * (1 - EDGE), g.padT, g.pw * EDGE, g.ph);
+    // Zone hints: cut at the very edges, shelf just inside.
+    ctx.fillStyle = `rgba(${ink},0.035)`;
+    ctx.fillRect(g.padL, g.padT, g.pw * CUT_ZONE, g.ph);
+    ctx.fillRect(g.padL + g.pw * (1 - CUT_ZONE), g.padT, g.pw * CUT_ZONE, g.ph);
+    ctx.fillStyle = `rgba(${ink},0.015)`;
+    ctx.fillRect(g.padL + g.pw * CUT_ZONE, g.padT, g.pw * (SHELF_ZONE - CUT_ZONE), g.ph);
+    ctx.fillRect(g.padL + g.pw * (1 - SHELF_ZONE), g.padT, g.pw * (SHELF_ZONE - CUT_ZONE), g.ph);
 
     // Grid
     const step = rg <= 6 ? 2 : rg <= 12 ? 3 : rg <= 18 ? 6 : 10;
@@ -257,25 +275,26 @@ export function AdvancedEq() {
     ctx.stroke();
     ctx.shadowBlur = 0;
 
-    // Bandwidth marker for the selected bell (−3 dB-ish edges from Q).
-    const sb = selected != null ? p.bands[selected] : undefined;
-    if (sb && (sb.kind === "bell" || sb.kind === "notch")) {
-      const bw = (2 * Math.asinh(1 / (2 * sb.q))) / Math.LN2; // octaves
-      const fl = sb.freq / 2 ** (bw / 2);
-      const fh = sb.freq * 2 ** (bw / 2);
-      const y = nodePos(sb, g).y;
-      ctx.strokeStyle = `rgba(${COLORS[selected!]},0.8)`;
+    // Ghost node: where a click on the curve would place a band.
+    const gh = ghost.current;
+    if (gh && !drag.current) {
+      ctx.setLineDash([3, 3]);
       ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(255,255,255,0.8)";
+      ctx.fillStyle = "rgba(255,255,255,0.12)";
       ctx.beginPath();
-      ctx.moveTo(g.xOf(fl), y);
-      ctx.lineTo(g.xOf(fh), y);
+      ctx.arc(gh.x, gh.y, 8, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
-      for (const f of [fl, fh]) {
-        ctx.beginPath();
-        ctx.arc(g.xOf(f), y, 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${COLORS[selected!]},0.9)`;
-        ctx.fill();
-      }
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(255,255,255,0.9)";
+      ctx.font = "700 11px ui-monospace, SF Mono, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("+", gh.x, gh.y + 0.5);
+      ctx.font = "600 9.5px ui-monospace, SF Mono, Menlo, monospace";
+      ctx.fillStyle = "rgba(255,255,255,0.7)";
+      ctx.fillText(KINDS.find((k) => k[0] === gh.kind)?.[1] ?? "", gh.x, gh.y - 16);
     }
     ctx.restore();
 
@@ -344,6 +363,27 @@ export function AdvancedEq() {
     return best;
   };
 
+  /** The combined curve's value (dB) at x — to place new bands exactly on the line. */
+  const curveDbAt = (x: number, g: Geo) => {
+    const f = g.fOf(x);
+    const t = (Math.log(f / LO) / Math.log(HI / LO)) * (N_POINTS - 1);
+    const i = Math.max(0, Math.min(N_POINTS - 2, Math.floor(t)));
+    const tot = live.current.curves.total;
+    return tot[i] + (tot[i + 1] - tot[i]) * (t - i);
+  };
+  /** Add a band of the zone's type at x, at gain `gain` (cuts ignore it). */
+  const addAt = (x: number, g: Geo, gain: number): number | null => {
+    const kind = kindForZone((x - g.padL) / g.pw);
+    const freq = g.fOf(x);
+    const gn = Math.round(clamp(gain, -g.range, g.range) * 10) / 10;
+    if (kind === "lowCut" || kind === "highCut")
+      return add({ kind, freq: clamp(freq, 25, 18000), q: 0.71, slope: 24 });
+    if (kind === "lowShelf" || kind === "highShelf") return add({ kind, freq, gain: gn, q: 0.71 });
+    return add({ freq, gain: gn });
+  };
+  const onCurve = (x: number, y: number, g: Geo) =>
+    Math.abs(g.yOf(curveDbAt(x, g)) - y) <= CURVE_PICK;
+
   // Native, non-passive wheel listener: over a node it adjusts Q and stops the page
   // scrolling; anywhere else the page scrolls normally.
   useEffect(() => {
@@ -398,7 +438,7 @@ export function AdvancedEq() {
           className="peq-graph"
           tabIndex={0}
           role="application"
-          aria-label="Advanced EQ graph. Click and drag to add a band; drag nodes to adjust."
+          aria-label="Advanced EQ graph. Click the curve to add a band; drag nodes to adjust."
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             const { x, y, g } = local(e);
@@ -409,19 +449,17 @@ export function AdvancedEq() {
               return;
             }
             if (i == null) {
-              // Create a band where the user clicked, then keep dragging it.
-              const frac = (x - g.padL) / g.pw;
-              const freq = g.fOf(x);
-              const gain = Math.round(clamp(g.dbOf(y), -g.range, g.range) * 10) / 10;
-              i =
-                frac < EDGE
-                  ? add({ kind: "lowCut", freq: Math.max(freq, 25), q: 0.71, slope: 24 })
-                  : frac > 1 - EDGE
-                    ? add({ kind: "highCut", freq: Math.min(freq, 18000), q: 0.71, slope: 24 })
-                    : add({ freq, gain });
+              // Only a click ON the curve places a band (it can then be dragged straight
+              // away). A click anywhere else just deselects.
+              if (!onCurve(x, y, g)) {
+                setSel(null);
+                return;
+              }
+              i = addAt(x, g, curveDbAt(x, g));
               if (i == null) return;
               created = performance.now();
               lastCreated.current = created;
+              ghost.current = null;
             }
             setSel(i);
             const bd = usePlayerStore.getState().peq.bands[i];
@@ -446,7 +484,15 @@ export function AdvancedEq() {
               );
             } else {
               hover.current = hitAt(x, y, g);
-              e.currentTarget.style.cursor = hover.current != null ? "grab" : "crosshair";
+              const can =
+                hover.current == null &&
+                usePlayerStore.getState().peq.bands.length < MAX_BANDS &&
+                onCurve(x, y, g);
+              ghost.current = can
+                ? { x, y: g.yOf(curveDbAt(x, g)), kind: kindForZone((x - g.padL) / g.pw) }
+                : null;
+              e.currentTarget.style.cursor =
+                hover.current != null ? "grab" : can ? "copy" : "default";
             }
           }}
           onPointerUp={() => {
@@ -454,12 +500,18 @@ export function AdvancedEq() {
           }}
           onPointerLeave={() => {
             hover.current = null;
+            ghost.current = null;
           }}
           onDoubleClick={(e) => {
             const { x, y, g } = local(e);
+            // The first click of a double-click on the curve already created the band.
+            if (performance.now() - lastCreated.current < 450) return;
             const i = hitAt(x, y, g);
-            // The first click of a double-click on empty space already created the band.
-            if (i == null || performance.now() - lastCreated.current < 450) return;
+            if (i == null) {
+              // Double-click anywhere adds a band there, at the pointer's gain.
+              addAt(x, g, g.dbOf(y));
+              return;
+            }
             const bd = usePlayerStore.getState().peq.bands[i];
             if (hasGain(bd.kind)) patch(i, { gain: 0 });
           }}
@@ -579,8 +631,8 @@ export function AdvancedEq() {
           </div>
         ) : (
           <div className="peq-hint">
-            Click and drag on the graph to add a band · edges add low/high cuts · scroll a node for
-            Q
+            Click the curve to add a band (edges: cuts, then shelves) · scroll a node for Q ·
+            right-click for type
           </div>
         )}
         <div className="peq-out">

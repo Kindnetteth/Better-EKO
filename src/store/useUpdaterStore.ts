@@ -6,9 +6,9 @@ import { create } from "zustand";
 // Tauri updater key (TAURI_SIGNING_PRIVATE_KEY) is set in CI, so release.yml signs the
 // update artifact and publishes `latest.json` to the public eko release. The app checks the
 // updater endpoint in tauri.conf.json against the baked prod pubkey. See docs/RELEASE.md.
-// Disabled in this build: the configured endpoint serves the upstream EKO release, and
-// installing it would replace this build with the official one.
-export const UPDATER_ENABLED: boolean = false;
+// Updates come from github.com/Kindnetteth/Better-EKO releases (see tauri.conf.json) and are
+// verified against this build's own signing key, so only releases signed by us install.
+export const UPDATER_ENABLED: boolean = true;
 
 // ---------------------------------------------------------------------------
 // Types

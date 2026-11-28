@@ -46,7 +46,7 @@ export function Spectrogram() {
   const lastSeq = useRef(-1);
   useEffect(() => nativeEngine.useSpectrumFeed(), []);
 
-  const ref = useCanvasLoop(({ ctx, w, h, ink }) => {
+  const ref = useCanvasLoop(({ ctx, w, h, ink, hint }) => {
     const padL = 30;
     const padB = 16;
     const pw = Math.max(1, Math.floor(w - padL - 6));
@@ -97,6 +97,13 @@ export function Spectrogram() {
 
     ctx.clearRect(0, 0, w, h);
     ctx.drawImage(off, padL, 6);
+    hint(
+      padL,
+      6,
+      pw,
+      ph,
+      "Spectrogram: time runs right to left, frequency bottom to top, brightness = level (−96…0 dBFS, with the analyzer slope). Good for spotting resonances and where energy sits over time.",
+    );
     // Frequency axis
     const hi = Math.min(HI, (ps.engineInfo?.rate ?? 44100) / 2);
     const span = Math.log(hi / LO);

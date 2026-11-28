@@ -117,6 +117,13 @@ impl Biquad {
         }
     }
 
+    /// All coefficients are finite (no NaN / ±inf).
+    pub fn is_finite(&self) -> bool {
+        [self.b0, self.b1, self.b2, self.a1, self.a2]
+            .iter()
+            .all(|c| c.is_finite())
+    }
+
     /// Process one sample through the filter using direct-form II transposed state.
     #[inline]
     pub fn process(&self, z: &mut (f32, f32), x: f32) -> f32 {

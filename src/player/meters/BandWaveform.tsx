@@ -17,7 +17,7 @@ const DB_TICKS = [0, -12, -24, -36, -48];
 export function BandWaveform() {
   useEffect(() => nativeEngine.useMeterFeed(), []);
 
-  const ref = useCanvasLoop(({ ctx, w, h, ink }) => {
+  const ref = useCanvasLoop(({ ctx, w, h, ink, hint }) => {
     const { cols, colCount } = nativeEngine.meters();
     const cap = cols.length / COL_FIELDS;
     const showLines = useSettingsStore.getState().waveformLines;
@@ -46,6 +46,13 @@ export function BandWaveform() {
       ctx.fillText(`${d}`, pw + 6, y);
     }
 
+    hint(
+      0,
+      0,
+      pw,
+      h,
+      "3-band waveform, newest on the right (about 100 columns per second). Colour shows the balance: red = lows (below 250 Hz), green = mids, blue = highs (above 4 kHz). The lines are each band's RMS level on the dB scale at the right.",
+    );
     const visible = Math.min(pw, colCount, cap);
     const lines: [number, number][][] = [[], [], []];
     for (let i = 0; i < visible; i++) {
@@ -58,12 +65,12 @@ export function BandWaveform() {
       const md = cols[idx + 3];
       const hi = cols[idx + 4];
       const peak = Math.max(lo, md, hi, 1e-9);
-      // Balance → colour (rekordbox-style), brightness from the loudest band.
-      // Pastel mix (25 % white) keeps quiet bands visible without muddying the hue.
-      const r = Math.round(64 + 191 * Math.sqrt(lo / peak));
-      const g = Math.round(64 + 191 * Math.sqrt(md / peak));
-      const b = Math.round(64 + 191 * Math.sqrt(hi / peak));
-      ctx.fillStyle = `rgba(${r},${g},${b},0.62)`;
+      // Balance → colour: pure red / green / blue weighted by each band's share, normalised so
+      // the dominant band is at full intensity (no white mixed in, so colours stay saturated).
+      const r = Math.round(255 * (lo / peak) ** 1.5);
+      const g = Math.round(255 * (md / peak) ** 1.5);
+      const b = Math.round(255 * (hi / peak) ** 1.5);
+      ctx.fillStyle = `rgba(${r},${g},${b},0.8)`;
       const y0 = mid - Math.min(1, Math.max(-1, mx)) * half;
       const y1 = mid - Math.min(1, Math.max(-1, mn)) * half;
       ctx.fillRect(x, y0, 1, Math.max(1, y1 - y0));

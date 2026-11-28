@@ -102,6 +102,14 @@ function magDb(c: Bq, f: number, fs: number): number {
   return r <= 0 ? -120 : Math.max(-120, 10 * Math.log10(r));
 }
 
+/** Largest valid shelf Q for the gain (mirror of `eko_core::peq::shelf_q`). */
+export function shelfQ(q: number, gainDb: number): number {
+  const a = 10 ** (gainDb / 40);
+  const s = a + 1 / a;
+  const qMax = s > 2 + 1e-6 ? 0.98 / (1 - 2 / s) : 4;
+  return Math.min(q, qMax, 4);
+}
+
 const BUTTERWORTH: Record<number, number[]> = {
   12: [Math.SQRT1_2],
   24: [0.5411961, 1.306563],
@@ -124,9 +132,9 @@ export function sections(b: PeqBand, fs: number): Bq[] {
     case "bell":
       return [peaking(f, q, b.gain, fs)];
     case "lowShelf":
-      return [shelf(true, f, Math.min(q, 4), b.gain, fs)];
+      return [shelf(true, f, shelfQ(q, b.gain), b.gain, fs)];
     case "highShelf":
-      return [shelf(false, f, Math.min(q, 4), b.gain, fs)];
+      return [shelf(false, f, shelfQ(q, b.gain), b.gain, fs)];
     case "notch":
       return [notch(f, q, fs)];
     default: {

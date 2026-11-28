@@ -1,6 +1,7 @@
 import { useUiStore } from "../store/useUiStore";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useSubsonic } from "../subsonic/useSubsonic";
+import { useUpdaterStore } from "../store/useUpdaterStore";
 // @pro → src/pro-stub in the free build (tier always "free" → no badge); the real
 // license store in the Pro build drives the PRO badge.
 import { useLicenseStore } from "@pro";
@@ -16,6 +17,7 @@ export function TopBar() {
     s.connected ? "on" : s.status === "connecting" ? "wait" : s.status === "error" ? "err" : "off",
   );
   const openSettings = () => useSettingsStore.getState().openSettings();
+  const upd = useUpdaterStore();
 
   return (
     <header className="topbar" data-tauri-drag-region>
@@ -110,6 +112,22 @@ export function TopBar() {
             <path d="M8 20H5a1 1 0 0 1-1-1v-3" />
           </svg>
         </div>
+
+        {/* Only shown when a newer signed release exists on GitHub. */}
+        {(upd.phase === "available" || upd.phase === "downloading" || upd.phase === "ready") && (
+          <button
+            className="update-pill"
+            onClick={() => void upd.installAndRelaunch()}
+            disabled={upd.phase !== "available"}
+            title={upd.releaseNotes ?? `Install EKO ${upd.availableVersion} and relaunch`}
+          >
+            {upd.phase === "available"
+              ? `Update to ${upd.availableVersion}`
+              : upd.phase === "downloading"
+                ? `Downloading${upd.progress != null ? ` ${upd.progress}%` : "…"}`
+                : "Relaunching…"}
+          </button>
+        )}
 
         {/* Theme, accent and every other preference live in Settings (⌘,). */}
         <div

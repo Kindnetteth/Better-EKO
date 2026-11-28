@@ -58,8 +58,13 @@ function App() {
     // Load license status on boot (Pro if a valid key is present, else Free).
     void useLicenseStore.getState().loadStatus();
 
-    // Silent background update check — fails gracefully if offline or no latest.json yet.
+    // Silent background update check — fails gracefully if offline or no latest.json yet —
+    // repeated every 6 hours for long-running sessions.
     void useUpdaterStore.getState().checkSilent();
+    const updTimer = setInterval(
+      () => void useUpdaterStore.getState().checkSilent(),
+      6 * 60 * 60 * 1000,
+    );
 
     // Offline cache: load the entry list and subscribe to download-progress events.
     void useOfflineStore.getState().load();
@@ -100,6 +105,7 @@ function App() {
     });
 
     return () => {
+      clearInterval(updTimer);
       disposed = true;
       unlistenOpen?.();
       stopReconnect();

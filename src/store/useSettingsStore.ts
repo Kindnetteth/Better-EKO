@@ -26,6 +26,8 @@ export type EqRange = 6 | 12 | 18 | 30;
 export type StereoStyle = "polar" | "lissajous";
 
 interface Persisted {
+  /** Simple Now Playing (big artwork) instead of the full deck. */
+  npSimple: boolean;
   eqRange: EqRange;
   stereoStyle: StereoStyle;
   visualizer: VisualizerMode;
@@ -46,6 +48,7 @@ const KEY = "eko.settings.v1";
 const VIS: VisualizerMode[] = ["spectrum", "spectrogram", "waveform", "loudness", "stereo"];
 
 const DEFAULTS: Persisted = {
+  npSimple: false,
   eqRange: 18,
   stereoStyle: "polar",
   visualizer: "spectrum",
@@ -66,6 +69,7 @@ function load(): Persisted {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Persisted> | null;
     if (!raw || typeof raw !== "object") return { ...DEFAULTS };
     return {
+      npSimple: raw.npSimple === true,
       eqRange: [6, 12, 18, 30].includes(raw.eqRange as number) ? (raw.eqRange as EqRange) : 18,
       stereoStyle: raw.stereoStyle === "lissajous" ? "lissajous" : "polar",
       visualizer: VIS.includes(raw.visualizer as VisualizerMode)
@@ -112,6 +116,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ [key]: value } as Pick<Persisted, typeof key>);
     const s = get();
     const data: Persisted = {
+      npSimple: s.npSimple,
       eqRange: s.eqRange,
       stereoStyle: s.stereoStyle,
       visualizer: s.visualizer,

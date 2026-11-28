@@ -1,0 +1,79 @@
+name: Release
+
+# Publish a release on GitHub (Releases ▸ Draft a new release ▸ tag `v1.2.3` ▸ Publish) and
+# this builds EKO for macOS and attaches:
+#   • EKO_<version>_universal.dmg      — the installer people download
+#   • EKO.app.tar.gz + .sig            — the signed update the app installs itself
+#   • latest.json                      — what running copies of EKO check for updates
+#
+# The app version is taken from the release tag, so there is nothing to bump by hand.
+#
+# Required repository secrets (Settings ▸ Secrets and variables ▸ Actions):
+#   TAURI_SIGNING_PRIVATE_KEY           — contents of dev-keys/updater.key
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  — empty unless you set a password on the key
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    name: Build macOS (universal)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set version from the release tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="${TAG#v}"
+          echo "Building version $VERSION"
+          node -e '
+            const fs = require("fs");
+            const v = process.argv[1];
+            const pj = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pj.version = v;
+            fs.writeFileSync("package.json", JSON.stringify(pj, null, 2) + "\n");
+            const tcPath = "src-tauri/crates/eko-tauri/tauri.conf.json";
+            const tc = JSON.parse(fs.readFileSync(tcPath, "utf8"));
+            tc.version = v;
+            fs.writeFileSync(tcPath, JSON.stringify(tc, null, 2) + "\n");
+            const cargo = "src-tauri/Cargo.toml";
+            fs.writeFileSync(
+              cargo,
+              fs.readFileSync(cargo, "utf8").replace(/^version = ".*"$/m, `version = "${v}"`),
+            );
+          ' "$VERSION"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build, sign the update, and upload to the release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          releaseId: ${{ github.event.release.id }}
+          args: --target universal-apple-darwin
+          includeUpdaterJson: true
