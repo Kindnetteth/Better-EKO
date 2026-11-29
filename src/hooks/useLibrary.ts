@@ -17,12 +17,13 @@ import type { Track } from "../types";
 import type { MenuItem } from "../player/ContextMenu";
 
 /**
- * Headless library logic — the shared "brain" for any theme's library surface
- * (Phase 1 of docs/skin-architecture.md). ALL `source === "server" | "local"` branching,
- * source-normalisation (server fetch vs local lookup, the server's `coverUrl` vs a local path), the
- * per-source capability flags, master/detail navigation state, and the play/queue menu
- * actions live HERE, once. A theme component consumes this and renders pixels only — it
- * never imports `useSubsonic` / `useLocal` (Gate 2).
+ * Headless library logic — the shared "brain" for any theme's library surface. ALL
+ * `source === "server" | "local"` branching, normalisation, capability flags, navigation
+ * and the play / queue / playlist actions live HERE, once. The view renders pixels only.
+ *
+ * Navigation is a stack: each section (Albums, Artists, Tracks, Folders, Playlists) is the
+ * root, and opening an album, artist, playlist or folder pushes onto it. Back pops one
+ * level; clicking a sidebar section (even the current one) returns to its root.
  */
 
 export interface LibraryCard {
@@ -34,15 +35,20 @@ export interface LibraryCard {
   localPath?: string;
   year?: number;
 }
+export type DetailKind = "album" | "playlist" | "folder";
 export interface LibraryDetail {
+  kind: DetailKind;
   name: string;
   artist: string;
   cover: string | null;
   coverPath?: string;
+  /** Up to four cover sources for a playlist mosaic (local paths or server URLs). */
+  mosaic?: { path?: string; url?: string | null }[];
   tracks: Track[];
-  from?: string;
-  /** Set when the detail is a LOCAL playlist (editable). */
+  /** Set when the detail is a LOCAL playlist (editable, reorderable). */
   localPlaylistId?: string;
+  /** Folder path, for "Show in Finder". */
+  folderPath?: string;
 }
 export interface LibraryFolder {
   path: string;
@@ -51,25 +57,75 @@ export interface LibraryFolder {
 }
 export interface LibraryArtist {
   name: string;
-  n: number;
+  albums: number;
+  songs: number;
+  cover: string | null;
+  coverPath?: string;
+}
+export interface LibraryPlaylist {
+  id: string;
+  name: string;
+  songCount: number;
+  mosaic: { path?: string; url?: string | null }[];
 }
 /** What the current source can actually show — a theme can't silently lose a feature. */
 export interface LibraryCapabilities {
-  tracksIndex: boolean; // a flat all-tracks list (local always; server once indexed)
-  folders: boolean; // browse by containing folder (local only)
-  playlists: boolean; // server playlists, or EKO's own playlists for local files
+  tracksIndex: boolean;
+  folders: boolean;
+  playlists: boolean;
 }
+
+type NavEntry = { kind: "artist"; name: string } | { kind: "detail"; detail: LibraryDetail };
+
+const SECTION_LABEL: Record<string, string> = {
+  albums: "Albums",
+  artists: "Artists",
+  tracks: "Tracks",
+  folders: "Folders",
+  playlists: "Playlists",
+};
 
 /** Replace the queue with `tracks` and start at `i` (shared by rows + menus). */
 function playFrom(tracks: Track[], i: number) {
+  if (!tracks.length) return;
   const p = usePlayerStore.getState();
   p.setQueue(tracks, false);
-  void p.playAt(i);
+  void p.playAt(Math.max(0, i));
 }
+/** Play `tracks` in a random order. */
+function playShuffled(tracks: Track[]) {
+  const t = [...tracks];
+  for (let i = t.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [t[i], t[j]] = [t[j], t[i]];
+  }
+  playFrom(t, 0);
+}
+const playNext = (t: Track[]) => t.length && usePlayerStore.getState().playNext(t);
+const addToQueue = (t: Track[]) => t.length && usePlayerStore.getState().addToQueue(t);
+
+/** Distinct album covers among `tracks`, for a 2×2 mosaic. */
+function mosaicOf(tracks: Track[], albumCoverPath: (t: Track) => string | undefined) {
+  const seen = new Set<string>();
+  const out: { path?: string; url?: string | null }[] = [];
+  for (const t of tracks) {
+    const key = t.coverUrl ?? albumCoverPath(t) ?? t.path;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(
+      t.coverUrl ? { url: coverAt(t.coverUrl, 300) } : { path: albumCoverPath(t) ?? t.path },
+    );
+    if (out.length === 4) break;
+  }
+  return out;
+}
+
+const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
 
 export function useLibrary() {
   const source = useUiStore((s) => s.source);
   const section = useUiStore((s) => s.libSection);
+  const navKey = useUiStore((s) => s.libNavKey);
   const isPro = useIsPro();
   const sort = useUiStore((s) => s.librarySort);
   const setSort = useUiStore((s) => s.setLibrarySort);
@@ -88,16 +144,7 @@ export function useLibrary() {
   const songsLoading = useSubsonic((s) => s.songsLoading);
   const songsLoaded = useSubsonic((s) => s.songsLoaded);
 
-  /**
-   * Debounced server-side search. Local libraries filter in memory (instant, no request), but a
-   * server library can be far larger than what's loaded, and only `search3` can match song
-   * titles at all.
-   *
-   * 350ms debounce so we don't fire a request per keystroke: Navidrome's search is genuinely
-   * slow on large libraries, and un-debounced typing would queue a dozen expensive queries and
-   * hammer the server. The store discards superseded responses, so late arrivals can't clobber
-   * newer results.
-   */
+  // Debounced server-side search (local filters in memory). See git history for rationale.
   useEffect(() => {
     if (source !== "server" || !connected) return;
     const { runSearch, clearSearch } = useSubsonic.getState();
@@ -109,20 +156,12 @@ export function useLibrary() {
     return () => clearTimeout(t);
   }, [query, source, connected]);
 
-  /**
-   * Build the server's track index the first time Tracks is opened — not on connect.
-   *
-   * The walk is one request for a small library but ~200 for a very large one, and most
-   * sessions never open this section, so paying for it up front would tax everyone for a
-   * feature few use. `loadSongs` is itself idempotent, so re-entering the section (or a
-   * re-render) costs nothing.
-   */
+  // Build the server's track index the first time Tracks is opened (idempotent).
   useEffect(() => {
     if (source !== "server" || !connected || section !== "tracks") return;
     void useSubsonic.getState().loadSongs();
   }, [source, connected, section]);
 
-  /** True when the visible server list came from `search3` (already filtered by the server). */
   const serverSearchActive = source === "server" && !!query && searchResults !== null;
   const localAlbums = useLocal((s) => s.albums);
   const localStatus = useLocal((s) => s.status);
@@ -132,24 +171,53 @@ export function useLibrary() {
   const queue = usePlayerStore((s) => s.tracks);
   const currentTrackId = curIdx !== null ? queue[curIdx]?.id : undefined;
 
-  // Master/detail navigation lifts out of the renderer into this layer.
-  const [detail, setDetail] = useState<LibraryDetail | null>(null);
-  const [artist, setArtist] = useState<string | null>(null);
-  useEffect(() => {
-    setDetail(null);
-    setArtist(null);
-  }, [source, section]);
+  // ---- navigation stack ----
+  const [stack, setStack] = useState<NavEntry[]>([]);
+  useEffect(() => setStack([]), [source, section, navKey]);
+  const top = stack[stack.length - 1];
+  const detail = top?.kind === "detail" ? top.detail : null;
+  const artist = top?.kind === "artist" ? top.name : null;
+  /** Where Back goes, as a label. */
+  const backLabel = (() => {
+    const prev = stack[stack.length - 2];
+    if (!prev) return SECTION_LABEL[section] ?? "Library";
+    return prev.kind === "artist" ? prev.name : prev.detail.name;
+  })();
+  const push = (e: NavEntry) => setStack((s) => [...s, e]);
+  const back = () => setStack((s) => s.slice(0, -1));
+  /** A key for the current screen (scroll memory). */
+  const screenKey = `${source}:${section}:${stack
+    .map((e) => (e.kind === "artist" ? `a:${e.name}` : `d:${e.detail.kind}:${e.detail.name}`))
+    .join("/")}`;
+
+  // Local: every track's album cover source (the album's first track), so a Tracks list
+  // reads one embedded cover per album instead of one per song.
+  const albumCoverByPath = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const a of localAlbums) {
+      const first = a.tracks[0]?.path;
+      if (first) for (const t of a.tracks) m.set(t.path, first);
+    }
+    return m;
+  }, [localAlbums]);
+  const albumCoverPath = (t: Track) => albumCoverByPath.get(t.path);
+  // Local: the album a file was grouped into (its folder, for files without an album tag).
+  const albumNameByPath = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const a of localAlbums) for (const t of a.tracks) m.set(t.path, a.name);
+    return m;
+  }, [localAlbums]);
+  const albumNameOf = (t: Track) => t.album || albumNameByPath.get(t.path) || "";
 
   const cards: LibraryCard[] = useMemo(() => {
     if (source === "server") {
-      // While searching, show the server's matches instead of the (possibly partial) browse list.
       const list = serverSearchActive ? searchResults!.albums : subAlbums;
       return list.map((a) => ({
         id: a.id,
         name: a.name,
         artist: a.artist,
         year: a.year,
-        sub: `${a.year ? a.year + " · " : ""}${a.songCount ?? ""} ${a.songCount ? "tracks" : ""}`.trim(),
+        sub: `${a.year ? a.year + " · " : ""}${a.songCount ?? ""} ${a.songCount ? "songs" : ""}`.trim(),
         cover: coverAt(a.coverUrl, 300),
       }));
     }
@@ -157,13 +225,12 @@ export function useLibrary() {
       id: a.id,
       name: a.name,
       artist: a.artist,
-      sub: `${a.songCount} tracks`,
+      sub: `${a.songCount} ${a.songCount === 1 ? "song" : "songs"}`,
       cover: null,
       localPath: a.tracks[0]?.path,
     }));
   }, [source, subAlbums, localAlbums, serverSearchActive, searchResults]);
 
-  // Local tracks grouped by their containing folder.
   const folders: LibraryFolder[] = useMemo(() => {
     if (source !== "local") return [];
     const m = new Map<string, Track[]>();
@@ -175,82 +242,154 @@ export function useLibrary() {
         m.set(dir, arr);
       }
     return [...m.entries()]
-      .map(([path, tracks]) => ({
-        path,
-        name: baseName(path) || path,
-        tracks,
-      }))
+      .map(([path, tracks]) => ({ path, name: baseName(path) || path, tracks }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [source, localAlbums]);
 
-  /**
-   * Flat track index. Local = every scanned track. Server = the full index walked from
-   * `search3` with an empty query (see `useSubsonic.loadSongs`), or the search hits while a
-   * search is active — search wins because the server has already filtered, and it can match
-   * titles beyond whatever the index holds.
-   */
   const tracksIndex: Track[] = useMemo(() => {
     if (source === "local") return localAlbums.flatMap((a) => a.tracks);
     if (serverSearchActive) return searchResults!.tracks;
     return serverSongs;
   }, [source, localAlbums, serverSearchActive, searchResults, serverSongs]);
 
-  // Artists derived from the album cards.
+  // Artists from album artists, with their song counts and a cover.
   const artists: LibraryArtist[] = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const c of cards) counts.set(c.artist, (counts.get(c.artist) ?? 0) + 1);
-    return [...counts.entries()]
-      .map(([name, n]) => ({ name, n }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [cards]);
+    const m = new Map<string, LibraryArtist>();
+    for (const c of cards) {
+      const a = m.get(c.artist) ?? {
+        name: c.artist,
+        albums: 0,
+        songs: 0,
+        cover: c.cover,
+        coverPath: c.localPath,
+      };
+      a.albums++;
+      m.set(c.artist, a);
+    }
+    if (source === "local")
+      for (const a of localAlbums) {
+        const e = m.get(a.artist);
+        if (e) e.songs += a.tracks.length;
+      }
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [cards, source, localAlbums]);
 
   const capabilities: LibraryCapabilities = {
-    // Local always has one. A server has one once the walk finds anything, and always while a
-    // search is active. It stays FALSE for a server whose walk came back empty — that server
-    // doesn't support the empty-query trick, and Tracks explains itself instead of pretending.
     tracksIndex: source === "local" || serverSearchActive || songsLoading || serverSongs.length > 0,
     folders: source === "local",
     playlists: true,
   };
 
-  const playlists = useMemo(
+  const playlists: LibraryPlaylist[] = useMemo(
     () =>
       source === "server"
-        ? serverPlaylists
-        : localPlaylists.map((p) => ({ id: p.id, name: p.name, songCount: p.tracks.length })),
-    [source, serverPlaylists, localPlaylists],
+        ? serverPlaylists.map((p) => ({
+            id: p.id,
+            name: p.name,
+            songCount: p.songCount ?? 0,
+            mosaic: [],
+          }))
+        : localPlaylists.map((p) => ({
+            id: p.id,
+            name: p.name,
+            songCount: p.tracks.length,
+            mosaic: mosaicOf(p.tracks, (t) => albumCoverByPath.get(t.path)),
+          })),
+    [source, serverPlaylists, localPlaylists, albumCoverByPath],
   );
 
-  // Keep an open local playlist in step with edits (remove / rename).
+  // Keep an open local playlist in step with edits (remove / rename / reorder).
   useEffect(() => {
     if (!detail?.localPlaylistId) return;
     const pl = localPlaylists.find((p) => p.id === detail.localPlaylistId);
-    if (!pl) setDetail(null);
-    else if (pl.tracks !== detail.tracks || pl.name !== detail.name)
-      setDetail({ ...detail, name: pl.name, tracks: pl.tracks });
-  }, [localPlaylists, detail]);
+    if (!pl) {
+      setStack((s) => s.slice(0, -1));
+    } else if (pl.tracks !== detail.tracks || pl.name !== detail.name) {
+      setStack((s) =>
+        s.map((e) =>
+          e.kind === "detail" && e.detail.localPlaylistId === pl.id
+            ? {
+                kind: "detail",
+                detail: {
+                  ...e.detail,
+                  name: pl.name,
+                  tracks: pl.tracks,
+                  mosaic: mosaicOf(pl.tracks, (t) => albumCoverByPath.get(t.path)),
+                },
+              }
+            : e,
+        ),
+      );
+    }
+  }, [localPlaylists, detail, albumCoverByPath]);
+
+  // ---- data lookups ----
+  const tracksForCard = async (c: LibraryCard | string): Promise<Track[]> => {
+    const id = typeof c === "string" ? c : c.id;
+    if (source === "server") return (await useSubsonic.getState().openAlbum(id)).tracks;
+    return useLocal.getState().openAlbum(id)?.tracks ?? [];
+  };
+  const albumsOfArtist = (name: string) => cards.filter((c) => c.artist === name);
+  /** Every song by `name`: their albums' songs, plus local songs they appear on. */
+  const tracksOfArtist = async (name: string): Promise<Track[]> => {
+    const albums = albumsOfArtist(name);
+    if (source === "server") {
+      const lists = await Promise.all(albums.map((c) => tracksForCard(c)));
+      return lists.flat();
+    }
+    const out: Track[] = [];
+    const seen = new Set<string>();
+    for (const a of localAlbums)
+      for (const t of a.tracks) {
+        if ((a.artist === name || norm(t.artist) === norm(name)) && !seen.has(t.path)) {
+          seen.add(t.path);
+          out.push(t);
+        }
+      }
+    return out;
+  };
+  /** Local songs of an artist (shown on the artist page). */
+  const localArtistTracks = (name: string): Track[] => {
+    if (source !== "local") return [];
+    const out: Track[] = [];
+    for (const a of localAlbums)
+      for (const t of a.tracks) if (a.artist === name || norm(t.artist) === norm(name)) out.push(t);
+    return out;
+  };
+  const localPlaylistTracks = (id: string) =>
+    useLocalPlaylists.getState().playlists.find((p) => p.id === id)?.tracks ?? [];
+  const tracksOfPlaylist = async (id: string): Promise<Track[]> =>
+    source === "local"
+      ? localPlaylistTracks(id)
+      : (await useSubsonic.getState().openPlaylist(id)).tracks;
 
   // ---- navigation ----
   const openAlbum = async (id: string) => {
     if (source === "server") {
       const { album, tracks } = await useSubsonic.getState().openAlbum(id);
-      setDetail({
-        name: album.name,
-        artist: album.artist,
-        cover: coverAt(album.coverUrl, 600),
-        tracks,
-        from: artist ?? "Albums",
+      push({
+        kind: "detail",
+        detail: {
+          kind: "album",
+          name: album.name,
+          artist: album.artist,
+          cover: coverAt(album.coverUrl, 600),
+          tracks,
+        },
       });
     } else {
       const a = useLocal.getState().openAlbum(id);
       if (a)
-        setDetail({
-          name: a.name,
-          artist: a.artist,
-          cover: null,
-          coverPath: a.tracks[0]?.path,
-          tracks: a.tracks,
-          from: artist ?? "Albums",
+        push({
+          kind: "detail",
+          detail: {
+            kind: "album",
+            name: a.name,
+            artist: a.artist,
+            cover: null,
+            coverPath: a.tracks[0]?.path,
+            tracks: a.tracks,
+          },
         });
     }
   };
@@ -258,37 +397,74 @@ export function useLibrary() {
     if (source === "local") {
       const pl = useLocalPlaylists.getState().playlists.find((p) => p.id === id);
       if (pl)
-        setDetail({
-          name: pl.name,
-          artist: "Playlist",
-          cover: null,
-          coverPath: pl.tracks[0]?.path,
-          tracks: pl.tracks,
-          from: "Playlists",
-          localPlaylistId: pl.id,
+        push({
+          kind: "detail",
+          detail: {
+            kind: "playlist",
+            name: pl.name,
+            artist: "Playlist",
+            cover: null,
+            mosaic: mosaicOf(pl.tracks, albumCoverPath),
+            tracks: pl.tracks,
+            localPlaylistId: pl.id,
+          },
         });
       return;
     }
     const { name, tracks } = await useSubsonic.getState().openPlaylist(id);
-    setDetail({ name, artist: "Playlist", cover: null, tracks, from: "Playlists" });
-  };
-  const openFolder = (folder: LibraryFolder) => {
-    setDetail({
-      name: folder.name,
-      artist: "Folder",
-      cover: null,
-      coverPath: folder.tracks[0]?.path,
-      tracks: folder.tracks,
-      from: "Folders",
+    push({
+      kind: "detail",
+      detail: {
+        kind: "playlist",
+        name,
+        artist: "Playlist",
+        cover: null,
+        mosaic: mosaicOf(tracks, albumCoverPath),
+        tracks,
+      },
     });
   };
-  const openArtist = (name: string) => setArtist(name);
-  const closeDetail = () => setDetail(null);
-  const closeArtist = () => setArtist(null);
-  /** Choose a local music folder (empty-state action). */
+  const openFolder = (folder: LibraryFolder) =>
+    push({
+      kind: "detail",
+      detail: {
+        kind: "folder",
+        name: folder.name,
+        artist: "Folder",
+        cover: null,
+        coverPath: folder.tracks[0]?.path,
+        tracks: folder.tracks,
+        folderPath: folder.path,
+      },
+    });
+  const openArtist = (name: string) => push({ kind: "artist", name });
+  /** The album a track belongs to, as a card id (local by file; server by album + artist). */
+  const albumIdOf = (t: Track): string | null => {
+    if (source === "local") {
+      const a = localAlbums.find((x) => x.tracks.some((y) => y.path === t.path));
+      return a?.id ?? null;
+    }
+    const c = cards.find(
+      (x) => norm(x.name) === norm(t.album) && (!t.artist || norm(x.artist) === norm(t.artist)),
+    );
+    return c?.id ?? cards.find((x) => norm(x.name) === norm(t.album))?.id ?? null;
+  };
+  /** The artist page that matches a track's artist (album artist, else track artist). */
+  const artistOf = (t: Track): string | null => {
+    const id = albumIdOf(t);
+    const c = id ? cards.find((x) => x.id === id) : undefined;
+    if (c && artists.some((a) => a.name === c.artist)) return c.artist;
+    const a = artists.find((x) => norm(x.name) === norm(t.artist));
+    return a?.name ?? null;
+  };
+  const goToAlbum = (t: Track) => {
+    const id = albumIdOf(t);
+    if (id) void openAlbum(id);
+  };
+  const goToArtist = (name: string) => openArtist(name);
   const pickFolder = () => void useLocal.getState().pickFolder();
 
-  // ---- selectors (pure; presentation calls these instead of re-deriving) ----
+  // ---- selectors ----
   const sortCards = (list: LibraryCard[]) => {
     const s = [...list];
     if (sort === "name") s.sort((a, b) => a.name.localeCompare(b.name));
@@ -303,122 +479,152 @@ export function useLibrary() {
       );
     return s;
   };
-  /**
-   * Local filtering only. When the server did the filtering (`search3`), everything it returned
-   * is a match by definition — re-filtering here would wrongly drop hits the server matched on
-   * something we can't see (song title, genre, artist alias).
-   */
   const matchesQuery = (c: LibraryCard) =>
     serverSearchActive ||
     !query ||
     c.name.toLowerCase().includes(query) ||
     c.artist.toLowerCase().includes(query);
 
-  // ---- play / queue actions + context-menu item builders ----
-  const tracksForCard = async (c: LibraryCard): Promise<Track[]> => {
-    if (source === "server") return (await useSubsonic.getState().openAlbum(c.id)).tracks;
-    return useLocal.getState().openAlbum(c.id)?.tracks ?? [];
-  };
-  /** "Add to playlist" entries for local tracks (EKO's own playlists). */
-  const localPlaylistItems = (get: () => Track[] | Promise<Track[]>): MenuItem[] => {
+  // ---- menu builders ----
+  /** "Add to Playlist ▸" (EKO's own playlists; local library). */
+  const addToPlaylistItem = (
+    get: () => Track[] | Promise<Track[]>,
+    exceptId?: string,
+  ): MenuItem[] => {
     if (source !== "local") return [];
     const lp = useLocalPlaylists.getState();
-    const items: MenuItem[] = [{ separator: true }];
-    items.push({
-      label: "Add to New Playlist",
-      onSelect: () => void Promise.resolve(get()).then((t) => lp.create(undefined, t)),
-    });
-    for (const p of lp.playlists.slice(0, 10)) {
-      if (p.id === detail?.localPlaylistId) continue;
-      items.push({
-        label: `Add to “${p.name}”`,
-        onSelect: () => void Promise.resolve(get()).then((t) => lp.addTracks(p.id, t)),
-      });
-    }
-    return items;
-  };
-  /** Library maintenance for local files. Never deletes anything on disk. */
-  const localFileItems = (get: () => Track[] | Promise<Track[]>, one?: Track): MenuItem[] => {
-    if (source !== "local") return [];
-    const items: MenuItem[] = [{ separator: true }];
-    if (one?.path)
-      items.push({
-        label: `Show in ${fileManager}`,
-        onSelect: () => void revealItemInDir(one.path).catch(() => {}),
-      });
-    items.push({
-      label: "Remove from Library",
-      danger: true,
-      onSelect: () =>
-        void Promise.resolve(get()).then((t) =>
-          useLocal.getState().removeTracks(t.map((x) => x.path)),
-        ),
-    });
-    return items;
-  };
-
-  const albumMenuItems = (c: LibraryCard): MenuItem[] => {
-    const items: MenuItem[] = [
-      { label: "Play album", onSelect: () => void tracksForCard(c).then((t) => playFrom(t, 0)) },
+    const submenu: MenuItem[] = [
       {
-        label: "Play next",
-        onSelect: () => void tracksForCard(c).then((t) => usePlayerStore.getState().playNext(t)),
-      },
-      {
-        label: "Add to queue",
-        onSelect: () => void tracksForCard(c).then((t) => usePlayerStore.getState().addToQueue(t)),
+        label: "New Playlist",
+        onSelect: () => void Promise.resolve(get()).then((t) => lp.create(undefined, t)),
       },
     ];
-    // Instant Mix from album — Pro feature, server source only. No "· Pro" teaser in the
-    // free build; the item simply isn't offered when unlicensed.
+    const others = lp.playlists.filter((p) => p.id !== exceptId);
+    if (others.length) submenu.push({ separator: true });
+    for (const p of others)
+      submenu.push({
+        label: p.name,
+        onSelect: () => void Promise.resolve(get()).then((t) => lp.addTracks(p.id, t)),
+      });
+    return [{ label: "Add to Playlist", submenu }];
+  };
+  const queueItems = (get: () => Track[] | Promise<Track[]>): MenuItem[] => [
+    { label: "Play Next", onSelect: () => void Promise.resolve(get()).then(playNext) },
+    { label: "Add to Queue", onSelect: () => void Promise.resolve(get()).then(addToQueue) },
+  ];
+  const removeFromLibraryItem = (get: () => Track[] | Promise<Track[]>): MenuItem[] =>
+    source !== "local"
+      ? []
+      : [
+          {
+            label: "Remove from Library",
+            danger: true,
+            onSelect: () =>
+              void Promise.resolve(get()).then((t) =>
+                useLocal.getState().removeTracks(t.map((x) => x.path)),
+              ),
+          },
+        ];
+
+  const albumMenuItems = (c: LibraryCard): MenuItem[] => {
+    const get = () => tracksForCard(c);
+    const items: MenuItem[] = [
+      { label: "Play", onSelect: () => void get().then((t) => playFrom(t, 0)) },
+      { label: "Shuffle", onSelect: () => void get().then(playShuffled) },
+      ...queueItems(get),
+      { separator: true },
+      ...addToPlaylistItem(get),
+    ];
+    if (artist !== c.artist && artists.some((a) => a.name === c.artist))
+      items.push({ label: "Go to Artist", onSelect: () => goToArtist(c.artist) });
     if (source === "server" && isPro) {
       items.push({ separator: true });
       items.push({
-        label: "Instant Mix from album",
+        label: "Instant Mix from Album",
         onSelect: () =>
-          void tracksForCard(c).then((tracks) => {
+          void get().then((tracks) => {
             const seed = tracks[0];
-            if (seed?.subsonicId) {
+            if (seed?.subsonicId)
               void useSmartPlaylistStore.getState().instantMixFromTrack(seed.subsonicId, undefined);
-            }
           }),
       });
     }
-    // Offline caching, from `@pro` — `[]` in the free build, separator included.
-    //
-    // Server albums only, and that gate belongs here rather than in the helper: a local
-    // album's card id addresses the local scan, so `getAlbum` (which the helper uses to
-    // find the album's tracks and their download URLs) has nothing to look up. Same
-    // free-side distinction Instant Mix draws just above.
-    if (source === "server") {
-      items.push(...offlineAlbumMenuItems(c.id));
+    if (source === "server") items.push(...offlineAlbumMenuItems(c.id));
+    if (source === "local") {
+      items.push({ separator: true });
+      if (c.localPath)
+        items.push({
+          label: `Show in ${fileManager}`,
+          onSelect: () => void revealItemInDir(c.localPath!).catch(() => {}),
+        });
+      items.push(...removeFromLibraryItem(get));
     }
-    items.push(...localPlaylistItems(() => tracksForCard(c)));
-    items.push(...localFileItems(() => tracksForCard(c)));
     return items;
   };
+
+  const artistMenuItems = (name: string): MenuItem[] => {
+    const get = () => tracksOfArtist(name);
+    return [
+      { label: "Play", onSelect: () => void get().then((t) => playFrom(t, 0)) },
+      { label: "Shuffle", onSelect: () => void get().then(playShuffled) },
+      ...queueItems(get),
+      { separator: true },
+      ...addToPlaylistItem(get),
+      { label: "Open", onSelect: () => openArtist(name) },
+    ];
+  };
+
+  const playlistMenuItems = (p: LibraryPlaylist): MenuItem[] => {
+    const get = () => tracksOfPlaylist(p.id);
+    const items: MenuItem[] = [
+      { label: "Play", onSelect: () => void get().then((t) => playFrom(t, 0)) },
+      { label: "Shuffle", onSelect: () => void get().then(playShuffled) },
+      ...queueItems(get),
+      { separator: true },
+      ...addToPlaylistItem(get, p.id),
+    ];
+    if (source === "local") {
+      const lp = useLocalPlaylists.getState();
+      items.push(
+        {
+          label: "Duplicate",
+          onSelect: () => lp.create(`${p.name} copy`, localPlaylistTracks(p.id)),
+        },
+        { separator: true },
+        { label: "Delete Playlist", danger: true, onSelect: () => lp.remove(p.id) },
+      );
+    }
+    return items;
+  };
+
+  const folderMenuItems = (f: LibraryFolder): MenuItem[] => {
+    const get = () => f.tracks;
+    return [
+      { label: "Play", onSelect: () => playFrom(f.tracks, 0) },
+      { label: "Shuffle", onSelect: () => playShuffled(f.tracks) },
+      ...queueItems(get),
+      { separator: true },
+      ...addToPlaylistItem(get),
+      {
+        label: `Show in ${fileManager}`,
+        onSelect: () => void revealItemInDir(f.path).catch(() => {}),
+      },
+      ...removeFromLibraryItem(get),
+    ];
+  };
+
+  /**
+   * A song's menu. `tracks` is the list it was clicked in (Play starts there, keeping the
+   * rest queued after it). Inside a local playlist it also offers Remove from Playlist.
+   */
   const trackMenuItems = (tracks: Track[], i: number): MenuItem[] => {
     const track = tracks[i];
     const items: MenuItem[] = [
       { label: "Play", onSelect: () => playFrom(tracks, i) },
-      { label: "Play next", onSelect: () => usePlayerStore.getState().playNext([tracks[i]]) },
-      { label: "Add to queue", onSelect: () => usePlayerStore.getState().addToQueue([tracks[i]]) },
+      ...queueItems(() => [track]),
+      { separator: true },
+      ...addToPlaylistItem(() => [track], detail?.localPlaylistId),
     ];
-    // Instant Mix — Pro feature, server tracks only (needs subsonicId). No "· Pro" teaser
-    // in the free build; the item simply isn't offered when unlicensed.
-    if (source === "server" && track.subsonicId && isPro) {
-      items.push({ separator: true });
-      items.push({
-        label: "Instant Mix from this track",
-        onSelect: () =>
-          void useSmartPlaylistStore.getState().instantMixFromTrack(track.subsonicId!, undefined),
-      });
-    }
-    // Offline caching, from `@pro` — `[]` in the free build, separator included. No source
-    // check needed: the helper omits the item for anything without a `subsonicId`, which is
-    // exactly what a local file is.
-    items.push(...offlineTrackMenuItems(track));
-    items.push(...localPlaylistItems(() => [track]));
     if (detail?.localPlaylistId) {
       const plId = detail.localPlaylistId;
       items.push({
@@ -426,13 +632,58 @@ export function useLibrary() {
         onSelect: () => useLocalPlaylists.getState().removeAt(plId, i),
       });
     }
-    items.push(...localFileItems(() => [track], track));
+    // Navigation: to this song's album / artist (unless already there).
+    const nav: MenuItem[] = [];
+    if (!(detail?.kind === "album") && albumIdOf(track))
+      nav.push({ label: "Go to Album", onSelect: () => goToAlbum(track) });
+    const ar = artistOf(track);
+    if (ar && artist !== ar) nav.push({ label: "Go to Artist", onSelect: () => goToArtist(ar) });
+    if (nav.length) items.push({ separator: true }, ...nav);
+    if (source === "server" && track.subsonicId && isPro) {
+      items.push({ separator: true });
+      items.push({
+        label: "Instant Mix from Song",
+        onSelect: () =>
+          void useSmartPlaylistStore.getState().instantMixFromTrack(track.subsonicId!, undefined),
+      });
+    }
+    items.push(...offlineTrackMenuItems(track));
+    if (source === "local") {
+      items.push({ separator: true });
+      if (track.path)
+        items.push({
+          label: `Show in ${fileManager}`,
+          onSelect: () => void revealItemInDir(track.path).catch(() => {}),
+        });
+      items.push(...removeFromLibraryItem(() => [track]));
+    }
     return items;
   };
 
-  const playDetail = (i: number) => detail && playFrom(detail.tracks, i);
-  const playDetailNext = () => detail && usePlayerStore.getState().playNext(detail.tracks);
-  const addDetailToQueue = () => detail && usePlayerStore.getState().addToQueue(detail.tracks);
+  /** The "⋯" menu of an open album / playlist / folder. */
+  const detailMenuItems = (): MenuItem[] => {
+    if (!detail) return [];
+    const get = () => detail.tracks;
+    const items: MenuItem[] = [...queueItems(get), { separator: true }];
+    items.push(...addToPlaylistItem(get, detail.localPlaylistId));
+    if (detail.kind === "album" && artists.some((a) => a.name === detail.artist))
+      items.push({ label: "Go to Artist", onSelect: () => goToArtist(detail.artist) });
+    if (detail.folderPath)
+      items.push({
+        label: `Show in ${fileManager}`,
+        onSelect: () => void revealItemInDir(detail.folderPath!).catch(() => {}),
+      });
+    if (detail.localPlaylistId) {
+      const id = detail.localPlaylistId;
+      const lp = useLocalPlaylists.getState();
+      items.push(
+        { label: "Duplicate", onSelect: () => lp.create(`${detail.name} copy`, detail.tracks) },
+        { separator: true },
+        { label: "Delete Playlist", danger: true, onSelect: () => lp.remove(id) },
+      );
+    }
+    return items;
+  };
 
   return {
     // state
@@ -447,15 +698,10 @@ export function useLibrary() {
     capabilities,
     currentTrackId,
     isPro,
-    /** More album pages are still streaming in from the server. */
     albumsLoading,
-    /** A server-side search request is in flight. */
     searching,
-    /** The visible server list came from `search3`, not the browse list. */
     serverSearchActive,
-    /** True while the server's track index is still being walked. */
     songsLoading,
-    /** True once the index walk has settled — an empty index is a final answer. */
     songsLoaded,
     // data
     cards,
@@ -463,25 +709,37 @@ export function useLibrary() {
     playlists,
     artists,
     tracksIndex,
+    albumCoverPath,
+    albumNameOf,
     // nav
     detail,
     artist,
+    depth: stack.length,
+    backLabel,
+    screenKey,
+    back,
     openAlbum,
     openArtist,
     openPlaylist,
     openFolder,
-    closeDetail,
-    closeArtist,
+    goToAlbum,
+    goToArtist,
     pickFolder,
+    albumsOfArtist,
+    localArtistTracks,
+    tracksOfArtist,
     // selectors
     sortCards,
     matchesQuery,
-    // actions / menus
+    // actions
     playFrom,
+    playShuffled,
+    // menus
     albumMenuItems,
+    artistMenuItems,
+    playlistMenuItems,
+    folderMenuItems,
     trackMenuItems,
-    playDetail,
-    playDetailNext,
-    addDetailToQueue,
+    detailMenuItems,
   };
 }

@@ -1,9 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { MenuList } from "./MenuList";
+import { clampToWindow } from "../lib/clampToWindow";
 
-/** One entry in a context menu. A `separator` draws a divider; otherwise it's an action. */
+/**
+ * One entry in a context menu: a divider, an action, or a submenu (opens to the side on
+ * hover or click — used for "Add to Playlist").
+ */
 export type MenuItem =
   | { separator: true }
-  | { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean };
+  | { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean }
+  | { label: string; submenu: MenuItem[]; disabled?: boolean };
 
 interface MenuState {
   x: number;
@@ -13,9 +19,9 @@ interface MenuState {
 
 /**
  * Right-click context menu, shared across the library and queue. Returns `open` — a
- * factory that builds an `onContextMenu` handler for a given item list — and `menu`,
- * the floating element to drop once into the rendering view. The menu closes on outside
- * click, Escape, scroll, blur, or resize, and clamps itself inside the viewport.
+ * factory that builds an `onContextMenu` handler for a given item list — `openAt` for
+ * buttons ("⋯"), and `menu`, the floating element to drop once into the rendering view.
+ * The menu closes on outside click, Escape, scroll, blur, or resize, and stays on-screen.
  */
 export function useContextMenu() {
   const [state, setState] = useState<MenuState | null>(null);
@@ -25,6 +31,13 @@ export function useContextMenu() {
     e.preventDefault();
     e.stopPropagation();
     setState({ x: e.clientX, y: e.clientY, items });
+  };
+  /** Open below an element (a "⋯" button). */
+  const openAt = (items: MenuItem[]) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setState({ x: r.left, y: r.bottom + 6, items });
   };
 
   useEffect(() => {
@@ -47,46 +60,20 @@ export function useContextMenu() {
     };
   }, [state]);
 
-  // Keep the menu fully on-screen — flip/clamp against the right and bottom edges.
   useLayoutEffect(() => {
     if (!state || !ref.current) return;
-    const el = ref.current;
-    const { width, height } = el.getBoundingClientRect();
-    const pad = 8;
-    let { x, y } = state;
-    if (x + width + pad > window.innerWidth) x = window.innerWidth - width - pad;
-    if (y + height + pad > window.innerHeight) y = window.innerHeight - height - pad;
-    el.style.left = `${Math.max(pad, x)}px`;
-    el.style.top = `${Math.max(pad, y)}px`;
+    clampToWindow(ref.current, state.x, state.y);
   }, [state]);
 
   const menu = state ? (
-    <div
-      ref={ref}
+    <MenuList
+      listRef={ref}
+      items={state.items}
+      close={() => setState(null)}
       className="ctxmenu"
       style={{ left: state.x, top: state.y }}
-      onPointerDown={(e) => e.stopPropagation()}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {state.items.map((item, i) =>
-        "separator" in item ? (
-          <div key={i} className="ctx-sep" />
-        ) : (
-          <button
-            key={i}
-            className={`ctx-item${item.danger ? " danger" : ""}`}
-            disabled={item.disabled}
-            onClick={() => {
-              setState(null);
-              item.onSelect();
-            }}
-          >
-            {item.label}
-          </button>
-        ),
-      )}
-    </div>
+    />
   ) : null;
 
-  return { open, menu };
+  return { open, openAt, menu };
 }

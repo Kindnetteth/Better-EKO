@@ -108,6 +108,8 @@ interface UiState {
   source: Source;
   playerView: PlayerView;
   libSection: LibSection;
+  /** Bumped on every sidebar click, even on the current section: back to its top level. */
+  libNavKey: number;
   librarySort: LibSort;
   query: string;
   theme: Theme;
@@ -146,6 +148,7 @@ export const useUiStore = create<UiState>((set) => ({
   source: initialSource(),
   playerView: "library",
   libSection: "albums",
+  libNavKey: 0,
   librarySort: "artist",
   query: "",
   theme: initialTheme(),
@@ -171,7 +174,7 @@ export const useUiStore = create<UiState>((set) => ({
     set({ source: s });
   },
   setPlayerView: (v) => set({ playerView: v }),
-  setLibSection: (s) => set({ libSection: s }),
+  setLibSection: (s) => set((st) => ({ libSection: s, libNavKey: st.libNavKey + 1 })),
   setLibrarySort: (s) => set({ librarySort: s }),
   setQuery: (q) => set({ query: q }),
   toggleTheme: () =>

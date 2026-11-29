@@ -9,6 +9,14 @@ The project is pre-1.0 — the API and feature set are still settling.
 ## [Unreleased]
 
 ### Added (0.6)
+- **A cleaner library.** Albums, Artists, Tracks, Folders and Playlists were reworked:
+  - Artists and Playlists are cover grids (playlists show a mosaic of their albums).
+  - Tracks shows artwork, artist, album and length, with sorting.
+  - Album, artist, playlist and folder pages have Play, Shuffle and a ⋯ menu.
+  - Every song, album, artist, folder and playlist has a full right-click menu: Play, Play
+    Next, Add to Queue, Add to Playlist ▸, Go to Album / Artist, Show in Finder, Remove.
+  - Back returns to where you were, scrolled to the same place; clicking a sidebar section
+    returns to its top level. Playlists can be reordered by dragging.
 - **Import playlists** from Evermusic, Apple Music /
   iTunes, MusicBee, or .m3u / .pls / .xspf files: File ▸ Import Playlists… (Windows: ⋯ menu,
   or Settings ▸ Library). Songs are matched to your files or your library, and anything not

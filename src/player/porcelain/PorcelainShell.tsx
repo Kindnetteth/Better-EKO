@@ -8,7 +8,6 @@
  * Registered via `porcelainTheme` (see src/skin/registry.ts + src/skin/registerThemes.ts).
  */
 import { useUiStore } from "../../store/useUiStore";
-import { useMusicSource } from "../../hooks/useMusicSource";
 import { TopBar } from "../TopBar";
 import { Sidebar } from "../Sidebar";
 import { LibraryView } from "../LibraryView";
@@ -20,10 +19,8 @@ import { LyricsPanel } from "../LyricsPanel";
 export function PorcelainShell() {
   const playerView = useUiStore((s) => s.playerView);
   const setPlayerView = useUiStore((s) => s.setPlayerView);
-  const libSection = useUiStore((s) => s.libSection);
   const lyricsOpen = useUiStore((s) => s.lyricsOpen);
   const toggleLyrics = useUiStore((s) => s.toggleLyrics);
-  const count = useMusicSource().albumCount;
 
   return (
     <>
@@ -57,9 +54,6 @@ export function PorcelainShell() {
               Now Playing
             </b>
           </div>
-          {playerView === "library" && libSection === "albums" && (
-            <span className="count">{count} albums</span>
-          )}
           <div className="spacer" />
         </div>
         {playerView === "library" ? <LibraryView /> : <DeckShell />}

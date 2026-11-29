@@ -1,10 +1,15 @@
-import { formatTime, trackLabel } from "../lib/format";
+import { formatTime } from "../lib/format";
 import { LocalCover } from "./LocalCover";
 import { Marquee } from "./Marquee";
-import { useContextMenu } from "./ContextMenu";
-import { useLibrary, type LibraryCard } from "../hooks/useLibrary";
+import { useContextMenu, type MenuItem } from "./ContextMenu";
+import {
+  useLibrary,
+  type LibraryCard,
+  type LibraryDetail,
+  type LibraryPlaylist,
+} from "../hooks/useLibrary";
 import { OfflineView, SmartPlaylistsView } from "@pro";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { HistoryView } from "./HistoryView";
 import { useLocal } from "../local/useLocal";
@@ -12,7 +17,12 @@ import { useLocalPlaylists } from "../local/useLocalPlaylists";
 import { useSubsonic } from "../subsonic/useSubsonic";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useUiStore } from "../store/useUiStore";
+import { usePlayerStore } from "../store/usePlayerStore";
+import { coverAt } from "../subsonic/nativeSubsonic";
+import { baseName } from "../lib/platform";
 import { isFileTrack, type Track } from "../types";
+
+// ── helpers ─────────────────────────────────────────────────────────────────────────
 
 /** Local paths among `tracks` that are missing on disk (moved / deleted). Read-only check. */
 function useMissing(tracks: Track[] | undefined): Set<string> {
@@ -32,6 +42,212 @@ function useMissing(tracks: Track[] | undefined): Set<string> {
     };
   }, [tracks]);
   return missing;
+}
+
+/** Remember each screen's scroll position, so Back lands where you were. */
+const scrollMemo = new Map<string, number>();
+function scrollMemory(key: string) {
+  return {
+    ref: (el: HTMLElement | null) => {
+      if (!el || el.dataset.memo === key) return;
+      el.dataset.memo = key;
+      const y = scrollMemo.get(key) ?? 0;
+      requestAnimationFrame(() => (el.scrollTop = y));
+    },
+    onScroll: (e: React.UIEvent<HTMLElement>) => scrollMemo.set(key, e.currentTarget.scrollTop),
+  };
+}
+
+const songs = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
+const totalTime = (tracks: Track[]) => {
+  const s = tracks.reduce((a, t) => a + (t.duration || 0), 0);
+  if (s >= 3600) return `${Math.floor(s / 3600)} hr ${Math.round((s % 3600) / 60)} min`;
+  return `${Math.max(1, Math.round(s / 60))} min`;
+};
+
+/** Cover art: a server URL or a local file's embedded art (the slot draws the default). */
+function Art({ url, path }: { url?: string | null; path?: string }) {
+  return <>{url ? <img src={url} alt="" /> : path ? <LocalCover path={path} /> : null}</>;
+}
+
+/** A playlist cover: its first four distinct album covers, or one cover if it has fewer. */
+function Mosaic({ items }: { items: { path?: string; url?: string | null }[] }) {
+  if (items.length < 4) return <Art url={items[0]?.url} path={items[0]?.path} />;
+  return (
+    <div className="mosaic">
+      {items.map((m, i) => (
+        <div key={i} className="mosaic-cell">
+          <Art url={m.url} path={m.path} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EqBars({ paused }: { paused: boolean }) {
+  return (
+    <span className={`eqglyph${paused ? " paused" : ""}`} aria-hidden="true">
+      <i />
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
+// ── rows ────────────────────────────────────────────────────────────────────────────
+
+type RowVariant = "album" | "list";
+
+function TrackRow({
+  t,
+  index,
+  variant,
+  playing,
+  paused,
+  gone,
+  albumArtist,
+  coverPath,
+  albumName,
+  onPlay,
+  onMenu,
+  drag,
+}: {
+  t: Track;
+  index: number;
+  variant: RowVariant;
+  playing: boolean;
+  paused: boolean;
+  gone?: boolean;
+  albumArtist?: string;
+  coverPath?: string;
+  albumName?: string;
+  onPlay: () => void;
+  onMenu: (e: React.MouseEvent) => void;
+  drag?: {
+    onDragStart: () => void;
+    onDragOver: (e: React.DragEvent) => void;
+    onDrop: () => void;
+    onDragEnd: () => void;
+    over: boolean;
+  };
+}) {
+  const title = t.title ?? baseName(t.path) ?? "Unknown";
+  const showArtist = variant === "list" || (t.artist && t.artist !== albumArtist);
+  return (
+    <div
+      className={`trow lrow lrow--${variant}${playing ? " playing" : ""}${gone ? " unavailable" : ""}${drag?.over ? " drop-over" : ""}`}
+      onClick={() => !gone && onPlay()}
+      onContextMenu={onMenu}
+      title={gone ? "File not found — it was moved or deleted" : undefined}
+      draggable={!!drag}
+      onDragStart={drag?.onDragStart}
+      onDragOver={drag?.onDragOver}
+      onDrop={drag?.onDrop}
+      onDragEnd={drag?.onDragEnd}
+    >
+      {variant === "album" ? (
+        <span className="n">{playing ? <EqBars paused={paused} /> : String(index + 1)}</span>
+      ) : (
+        <span className="lrow-art">
+          <Art
+            url={coverAt(t.coverUrl, 80)}
+            path={coverPath ?? (isFileTrack(t) ? t.path : undefined)}
+          />
+          {playing && (
+            <span className="lrow-playing">
+              <EqBars paused={paused} />
+            </span>
+          )}
+        </span>
+      )}
+      <span className="lrow-main">
+        <span className="tt">{title}</span>
+        {showArtist && <span className="ar">{t.artist || "Unknown artist"}</span>}
+      </span>
+      {variant === "list" && <span className="lrow-album">{albumName ?? t.album ?? ""}</span>}
+      {gone && <span className="tag">File not found</span>}
+      <span className="du">{t.duration ? formatTime(t.duration) : ""}</span>
+    </div>
+  );
+}
+
+function ListHeader() {
+  return (
+    <div className="lrow-head">
+      <span className="lrow-art" />
+      <span className="lrow-main">Title</span>
+      <span className="lrow-album">Album</span>
+      <span className="du">Time</span>
+    </div>
+  );
+}
+
+// ── page chrome ─────────────────────────────────────────────────────────────────────
+
+function BackBar({ label, onBack }: { label: string; onBack: () => void }) {
+  return (
+    <button className="lib-back" onClick={onBack} aria-label={`Back to ${label}`}>
+      <span aria-hidden="true">‹</span> {label}
+    </button>
+  );
+}
+
+function PageHeader({
+  kicker,
+  title,
+  sub,
+  art,
+  round,
+  onPlay,
+  onShuffle,
+  onMore,
+  extra,
+}: {
+  kicker: string;
+  title: React.ReactNode;
+  sub: React.ReactNode;
+  art: React.ReactNode;
+  round?: boolean;
+  onPlay?: () => void;
+  onShuffle?: () => void;
+  onMore?: (e: React.MouseEvent) => void;
+  extra?: React.ReactNode;
+}) {
+  return (
+    <header className="ph">
+      <div className={`ph-art${round ? " round" : ""}`}>{art}</div>
+      <div className="ph-info">
+        <div className="ph-kicker">{kicker}</div>
+        <div className="ph-title">{title}</div>
+        <div className="ph-sub">{sub}</div>
+        <div className="ph-actions">
+          {onPlay && (
+            <button className="btn ph-play" onClick={onPlay}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 5v14l12-7z" fill="currentColor" />
+              </svg>
+              Play
+            </button>
+          )}
+          {onShuffle && (
+            <button className="btn ghost" onClick={onShuffle}>
+              <svg viewBox="0 0 24 24" fill="none" strokeWidth="2" aria-hidden="true">
+                <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+              </svg>
+              Shuffle
+            </button>
+          )}
+          {extra}
+          {onMore && (
+            <button className="btn ghost ph-more" onClick={onMore} aria-label="More">
+              ⋯
+            </button>
+          )}
+        </div>
+      </div>
+    </header>
+  );
 }
 
 /** Server unreachable / not configured — inline, never a blocking popup. */
@@ -81,7 +297,7 @@ function ServerEmptyState() {
   );
 }
 
-/** Editable header bits for a LOCAL playlist detail. */
+/** Editable title of a LOCAL playlist. */
 function LocalPlaylistTitle({ id, name }: { id: string; name: string }) {
   const [v, setV] = useState(name);
   useEffect(() => setV(name), [name]);
@@ -103,20 +319,20 @@ function LocalPlaylistTitle({ id, name }: { id: string; name: string }) {
   );
 }
 
+// ── the view ────────────────────────────────────────────────────────────────────────
+
 /**
- * Porcelain library surface — pure presentation over the shared `useLibrary()` brain.
- * All source/normalisation/nav/menu logic lives in the hook; this file renders pixels and
- * never touches `useSubsonic` / `useLocal` directly (Phase 1 / Gate 2 of the theming plan).
+ * Library surface — pure presentation over the shared `useLibrary()` brain.
  */
 export function LibraryView() {
   const lib = useLibrary();
   const localError = useLocal((s) => s.error);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
   const missing = useMissing(lib.detail?.localPlaylistId ? lib.detail.tracks : undefined);
-  const { open: openMenu, menu } = useContextMenu();
-
-  const albumMenu = (c: LibraryCard) => openMenu(lib.albumMenuItems(c));
-  const trackMenu = (tracks: Parameters<typeof lib.trackMenuItems>[0], i: number) =>
-    openMenu(lib.trackMenuItems(tracks, i));
+  const { open: openMenu, openAt, menu } = useContextMenu();
+  const [trackSort, setTrackSort] = useState<"title" | "artist" | "album" | "time">("artist");
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
 
   const {
     source,
@@ -143,19 +359,33 @@ export function LibraryView() {
     artist,
   } = lib;
 
-  // ---- history (independent of the source) ----
+  const sortedTracks = useMemo(() => {
+    const list =
+      query && !serverSearchActive
+        ? tracksIndex.filter((t) =>
+            `${t.title ?? ""} ${t.artist ?? ""} ${t.album ?? ""} ${baseName(t.path)}`
+              .toLowerCase()
+              .includes(query),
+          )
+        : tracksIndex;
+    const by = (f: (t: Track) => string) => (a: Track, b: Track) =>
+      f(a).localeCompare(f(b), undefined, { sensitivity: "base" });
+    const s = [...list];
+    if (trackSort === "title") s.sort(by((t) => t.title ?? baseName(t.path)));
+    else if (trackSort === "album") s.sort(by((t) => `${t.album ?? ""}\u0000${t.artist ?? ""}`));
+    else if (trackSort === "time") s.sort((a, b) => (a.duration || 0) - (b.duration || 0));
+    // Stable sort: songs keep their album order (track numbers) within each album.
+    else s.sort(by((t) => `${t.artist ?? ""}\u0000${t.album ?? ""}`));
+    return s;
+  }, [tracksIndex, query, serverSearchActive, trackSort]);
+
+  // ---- independent sections ----
   if (section === "history") return <HistoryView />;
-
-  // ---- offline section (Pro) ----
   if (section === "offline") return <OfflineView />;
-
-  // ---- smart playlists section (Pro creation, free viewing) ----
   if (section === "smart-playlists") return <SmartPlaylistsView />;
 
   // ---- empty states ----
   if (source === "server" && !connected) return <ServerEmptyState />;
-  // No music folder yet: albums/artists/tracks/folders have nothing to show, but playlists
-  // (imported ones) and an open playlist still do.
   if (source === "local" && !localRoot && section !== "playlists" && !detail) {
     return (
       <div className="empty-state">
@@ -176,8 +406,8 @@ export function LibraryView() {
         </div>
         <div className="es-title">Your library is empty</div>
         <div className="es-sub">
-          Add a folder of music on your Mac or an external drive — EKO reads the tags and builds
-          your library. You can also add individual files, or just drop them onto the window.
+          Add a folder of music on your computer or an external drive — EKO reads the tags and
+          builds your library. You can also add individual files, or just drop them onto the window.
         </div>
         <div className="es-actions">
           <button className="btn" onClick={lib.pickFolder}>
@@ -190,7 +420,7 @@ export function LibraryView() {
       </div>
     );
   }
-  if (source === "local" && localStatus === "scanning" && lib.cards.length === 0)
+  if (source === "local" && localStatus === "scanning" && cards.length === 0)
     return <div className="empty">Scanning {localRoot}…</div>;
   const notice =
     source === "local" && localError ? (
@@ -203,221 +433,247 @@ export function LibraryView() {
       </div>
     ) : null;
 
-  // ---- album detail ----
-  if (detail) {
-    return (
-      <div className="view detail">
-        <div
-          className="back"
-          onClick={lib.closeDetail}
-          role="button"
-          tabIndex={0}
-          aria-label={`Back to ${detail.from ?? "Albums"}`}
-          onKeyDown={(e) => (e.key === "Enter" || e.key === " " ? lib.closeDetail() : undefined)}
+  const mem = scrollMemory(lib.screenKey);
+  const rowsFor = (list: Track[], variant: RowVariant, d?: LibraryDetail) =>
+    list.map((t, i) => {
+      const gone = missing.has(t.path);
+      const plId = d?.localPlaylistId;
+      return (
+        <TrackRow
+          key={`${t.id}-${i}`}
+          t={t}
+          index={i}
+          variant={variant}
+          playing={t.id === curId}
+          paused={!isPlaying}
+          gone={gone}
+          albumArtist={d?.kind === "album" ? d.artist : undefined}
+          coverPath={lib.albumCoverPath(t)}
+          albumName={lib.albumNameOf(t)}
+          onPlay={() => {
+            // Skip unavailable files so one moved file can't break the run.
+            const playable = list.filter((x) => !missing.has(x.path));
+            lib.playFrom(playable, playable.indexOf(t));
+          }}
+          onMenu={openMenu(lib.trackMenuItems(list, i))}
+          drag={
+            plId
+              ? {
+                  over: dragOver === i && dragFrom !== i,
+                  onDragStart: () => setDragFrom(i),
+                  onDragOver: (e) => {
+                    e.preventDefault();
+                    setDragOver(i);
+                  },
+                  onDrop: () => {
+                    if (dragFrom != null && dragFrom !== i)
+                      useLocalPlaylists.getState().move(plId, dragFrom, i);
+                    setDragFrom(null);
+                    setDragOver(null);
+                  },
+                  onDragEnd: () => {
+                    setDragFrom(null);
+                    setDragOver(null);
+                  },
+                }
+              : undefined
+          }
+        />
+      );
+    });
+
+  const albumCard = (c: LibraryCard) => (
+    <div
+      key={c.id}
+      className="card"
+      onClick={() => void lib.openAlbum(c.id)}
+      onContextMenu={openMenu(lib.albumMenuItems(c))}
+    >
+      <div className="cover">
+        <Art url={c.cover} path={c.localPath} />
+        <button
+          className="card-play"
+          aria-label={`Play ${c.name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            const m = lib.albumMenuItems(c)[0];
+            if (m && "onSelect" in m) m.onSelect();
+          }}
         >
-          ‹ {detail.from ?? "Albums"}
-        </div>
-        <div className="detail-head">
-          <div className="art">
-            {detail.cover ? (
-              <img src={detail.cover} alt="" />
-            ) : detail.coverPath ? (
-              <LocalCover path={detail.coverPath} />
-            ) : null}
-          </div>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            {detail.localPlaylistId ? (
-              <LocalPlaylistTitle id={detail.localPlaylistId} name={detail.name} />
-            ) : (
-              <h2>{detail.name}</h2>
-            )}
-            <div className="meta">
-              {detail.artist} · {detail.tracks.length} tracks ·{" "}
-              {formatTime(detail.tracks.reduce((a, t) => a + (t.duration || 0), 0))}
-            </div>
-            <div className="detail-actions">
-              <div
-                className="btn"
-                onClick={() => lib.playDetail(0)}
-                role="button"
-                tabIndex={0}
-                aria-label="Play all tracks"
-                onKeyDown={(e) =>
-                  e.key === "Enter" || e.key === " " ? lib.playDetail(0) : undefined
-                }
-              >
-                ▸ Play all
-              </div>
-              <div
-                className="btn ghost"
-                onClick={lib.playDetailNext}
-                role="button"
-                tabIndex={0}
-                aria-label="Play next"
-                title="Play after the current track"
-                onKeyDown={(e) =>
-                  e.key === "Enter" || e.key === " " ? lib.playDetailNext() : undefined
-                }
-              >
-                Play Next
-              </div>
-              <div
-                className="btn ghost"
-                onClick={lib.addDetailToQueue}
-                role="button"
-                tabIndex={0}
-                aria-label="Add to queue"
-                title="Add to the end of the queue"
-                onKeyDown={(e) =>
-                  e.key === "Enter" || e.key === " " ? lib.addDetailToQueue() : undefined
-                }
-              >
-                + Queue
-              </div>
-              {detail.localPlaylistId && (
-                <button
-                  className="btn ghost danger"
-                  onClick={() => {
-                    useLocalPlaylists.getState().remove(detail.localPlaylistId!);
-                    lib.closeDetail();
-                  }}
-                >
-                  Delete Playlist
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-        <div className="tracklist">
-          {detail.tracks.length === 0 && (
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 5v14l11-7z" fill="currentColor" />
+          </svg>
+        </button>
+      </div>
+      <Marquee className="ct" text={c.name} hover />
+      <div className="ca">{c.artist}</div>
+    </div>
+  );
+
+  // ---- an open album / playlist / folder ----
+  if (detail) {
+    const isPl = detail.kind === "playlist";
+    const variant: RowVariant = detail.kind === "album" ? "album" : "list";
+    const canGoArtist = detail.kind === "album" && artists.some((a) => a.name === detail.artist);
+    return (
+      <div className="view lib-page">
+        <div className="lib-scroll" {...mem}>
+          <BackBar label={lib.backLabel} onBack={lib.back} />
+          <PageHeader
+            kicker={detail.kind === "album" ? "Album" : isPl ? "Playlist" : "Folder"}
+            title={
+              detail.localPlaylistId ? (
+                <LocalPlaylistTitle id={detail.localPlaylistId} name={detail.name} />
+              ) : (
+                <h2>{detail.name}</h2>
+              )
+            }
+            sub={
+              <>
+                {detail.kind === "album" &&
+                  (canGoArtist ? (
+                    <button className="ph-link" onClick={() => lib.goToArtist(detail.artist)}>
+                      {detail.artist}
+                    </button>
+                  ) : (
+                    <span>{detail.artist}</span>
+                  ))}
+                {detail.kind === "album" && <span className="dot">·</span>}
+                <span>{songs(detail.tracks.length)}</span>
+                {detail.tracks.length > 0 && (
+                  <>
+                    <span className="dot">·</span>
+                    <span>{totalTime(detail.tracks)}</span>
+                  </>
+                )}
+              </>
+            }
+            art={
+              isPl ? (
+                <Mosaic items={detail.mosaic ?? []} />
+              ) : (
+                <Art url={detail.cover} path={detail.coverPath} />
+              )
+            }
+            onPlay={detail.tracks.length ? () => lib.playFrom(detail.tracks, 0) : undefined}
+            onShuffle={detail.tracks.length ? () => lib.playShuffled(detail.tracks) : undefined}
+            onMore={openAt(lib.detailMenuItems())}
+          />
+          {detail.tracks.length === 0 ? (
             <div className="empty">
-              Empty playlist — right-click tracks or albums and choose “Add to …”.
+              {isPl
+                ? "This playlist is empty. Right-click songs, albums or artists and choose Add to Playlist."
+                : "Nothing here."}
+            </div>
+          ) : (
+            <div className="tracks">
+              {variant === "list" && <ListHeader />}
+              {rowsFor(detail.tracks, variant, detail)}
             </div>
           )}
-          {detail.tracks.map((t, i) => {
-            const gone = missing.has(t.path);
-            return (
-              <div
-                key={`${t.id}-${i}`}
-                className={`trow${t.id === curId ? " playing" : ""}${gone ? " unavailable" : ""}`}
-                onClick={() => {
-                  if (gone) return;
-                  // Skip unavailable files so one moved file can't break the run.
-                  const playable = detail.tracks.filter((x) => !missing.has(x.path));
-                  lib.playFrom(playable, playable.indexOf(t));
-                }}
-                onContextMenu={trackMenu(detail.tracks, i)}
-                title={gone ? "File not found — it was moved or deleted" : undefined}
-              >
-                <span className="n">{String(i + 1).padStart(2, "0")}</span>
-                <span className="tt">{trackLabel(t)}</span>
-                {gone && <span className="tag">File not found</span>}
-                <span className="du">{formatTime(t.duration)}</span>
-              </div>
-            );
-          })}
+          {detail.localPlaylistId && detail.tracks.length > 1 && (
+            <div className="lib-hint">Drag songs to reorder.</div>
+          )}
         </div>
         {menu}
       </div>
     );
   }
 
-  const sortBar = (
-    <div className="lib-bar">
-      <span className="lib-sort-lbl">SORT</span>
-      {(
-        [
-          ["artist", "Artist"],
-          ["name", "Title"],
-          ["year", "Year"],
-        ] as const
-      ).map(([k, label]) => (
-        <button key={k} className={`seg-btn${sort === k ? " on" : ""}`} onClick={() => setSort(k)}>
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-
-  const albumGrid = (list: LibraryCard[]) =>
-    list.length === 0 ? (
-      <div className="empty">{query ? "No matches." : "No albums found."}</div>
-    ) : (
-      <div className="grid">
+  // ---- an artist ----
+  if (artist) {
+    const albums = lib.sortCards(lib.albumsOfArtist(artist));
+    const artistSongs = lib.localArtistTracks(artist);
+    const info = artists.find((a) => a.name === artist);
+    const more: MenuItem[] = lib
+      .artistMenuItems(artist)
+      .filter((m) => !("label" in m) || m.label !== "Open");
+    return (
+      <div className="view lib-page">
+        <div className="lib-scroll" {...mem}>
+          <BackBar label={lib.backLabel} onBack={lib.back} />
+          <PageHeader
+            kicker="Artist"
+            round
+            title={<h2>{artist}</h2>}
+            sub={
+              <>
+                <span>
+                  {albums.length} {albums.length === 1 ? "album" : "albums"}
+                </span>
+                {artistSongs.length > 0 && (
+                  <>
+                    <span className="dot">·</span>
+                    <span>{songs(artistSongs.length)}</span>
+                  </>
+                )}
+              </>
+            }
+            art={<Art url={info?.cover} path={info?.coverPath} />}
+            onPlay={() => void lib.tracksOfArtist(artist).then((t) => lib.playFrom(t, 0))}
+            onShuffle={() => void lib.tracksOfArtist(artist).then(lib.playShuffled)}
+            onMore={openAt(more.slice(2))}
+          />
+          {albums.length > 0 && (
+            <>
+              <h3 className="lib-h3">Albums</h3>
+              <div className="grid grid--inline">{albums.map(albumCard)}</div>
+            </>
+          )}
+          {artistSongs.length > 0 && (
+            <>
+              <h3 className="lib-h3">Songs</h3>
+              <div className="tracks">
+                <ListHeader />
+                {rowsFor(artistSongs, "list")}
+              </div>
+            </>
+          )}
+        </div>
         {menu}
-        {lib.sortCards(list).map((c) => (
-          <div
-            key={c.id}
-            className="card"
-            onClick={() => void lib.openAlbum(c.id)}
-            onContextMenu={albumMenu(c)}
-          >
-            <div className="cover">
-              {c.cover ? (
-                <img src={c.cover} alt="" />
-              ) : c.localPath ? (
-                <LocalCover path={c.localPath} />
-              ) : null}
-            </div>
-            <Marquee className="ct" text={c.name} hover />
-            <div className="ca">{c.artist}</div>
-          </div>
-        ))}
       </div>
     );
+  }
 
   // ---- ARTISTS ----
   if (section === "artists") {
-    if (artist) {
-      const list = cards.filter((c) => c.artist === artist);
-      return (
-        <div className="view">
-          <div
-            className="back"
-            onClick={lib.closeArtist}
-            role="button"
-            tabIndex={0}
-            aria-label="Back to Artists"
-            onKeyDown={(e) => (e.key === "Enter" || e.key === " " ? lib.closeArtist() : undefined)}
-          >
-            ‹ Artists
-          </div>
-          <div className="lib-head">
-            <h2 className="lib-title">{artist}</h2>
-            <span className="lib-count">
-              {list.length} {list.length === 1 ? "album" : "albums"}
-            </span>
-          </div>
-          {albumGrid(list)}
-        </div>
-      );
-    }
     const list = query ? artists.filter((a) => a.name.toLowerCase().includes(query)) : artists;
     return (
       <div className="view">
+        <div className="lib-head">
+          <h2 className="lib-title">Artists</h2>
+          <span className="lib-count">{artists.length}</span>
+        </div>
         {list.length === 0 ? (
           <div className="empty">{query ? "No matches." : "No artists found."}</div>
         ) : (
-          <div className="tracklist">
+          <div className="grid grid--artists" {...mem}>
             {list.map((a) => (
-              <div key={a.name} className="trow" onClick={() => lib.openArtist(a.name)}>
-                <span className="tt">{a.name}</span>
-                <span className="du">
-                  {a.n} {a.n === 1 ? "album" : "albums"}
-                </span>
+              <div
+                key={a.name}
+                className="card artist-card"
+                onClick={() => lib.openArtist(a.name)}
+                onContextMenu={openMenu(lib.artistMenuItems(a.name))}
+              >
+                <div className="cover round">
+                  <Art url={a.cover} path={a.coverPath} />
+                </div>
+                <Marquee className="ct" text={a.name} hover />
+                <div className="ca">
+                  {a.albums} {a.albums === 1 ? "album" : "albums"}
+                  {a.songs ? ` · ${songs(a.songs)}` : ""}
+                </div>
               </div>
             ))}
           </div>
         )}
+        {menu}
       </div>
     );
   }
 
   // ---- TRACKS ----
   if (section === "tracks") {
-    // Server-only branch: a local library always has an index. Three distinct states, because
-    // "not yet walked" and "walked, and this server can't do it" are not the same thing — the
-    // old copy collapsed them into one message that read as a fault in the user's server.
     if (!capabilities.tracksIndex)
       return (
         <div className="empty">
@@ -428,36 +684,50 @@ export function LibraryView() {
               : "Your server doesn't serve a full track list — browse via Albums or Artists, or search to find tracks by title."}
         </div>
       );
-    // Server results are already filtered by `search3`; only filter a local index here.
-    const tracks =
-      query && !serverSearchActive
-        ? tracksIndex.filter((t) => trackLabel(t).toLowerCase().includes(query))
-        : tracksIndex;
     return (
       <div className="view">
-        {searching && tracks.length === 0 ? (
+        <div className="lib-head">
+          <h2 className="lib-title">Tracks</h2>
+          <span className="lib-count">{tracksIndex.length}</span>
+          <div className="spacer" />
+          <div className="lib-bar lib-bar--inline">
+            <span className="lib-sort-lbl">SORT</span>
+            {(
+              [
+                ["artist", "Artist"],
+                ["title", "Title"],
+                ["album", "Album"],
+                ["time", "Time"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                className={`seg-btn${trackSort === k ? " on" : ""}`}
+                onClick={() => setTrackSort(k)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {sortedTracks.length > 0 && (
+            <button className="btn ghost" onClick={() => lib.playShuffled(sortedTracks)}>
+              Shuffle
+            </button>
+          )}
+        </div>
+        {searching && sortedTracks.length === 0 ? (
           <div className="empty">Searching…</div>
-        ) : songsLoading && tracks.length === 0 ? (
-          // The walk streams pages in, so this only shows before page 1 lands.
+        ) : songsLoading && sortedTracks.length === 0 ? (
           <div className="empty">Building the track index…</div>
-        ) : tracks.length === 0 ? (
+        ) : sortedTracks.length === 0 ? (
           <div className="empty">{query ? "No matches." : "No tracks."}</div>
         ) : (
-          <div className="tracklist">
-            {tracks.map((t, i) => (
-              <div
-                key={t.id}
-                className={`trow${t.id === curId ? " playing" : ""}`}
-                onClick={() => lib.playFrom(tracks, i)}
-                onContextMenu={trackMenu(tracks, i)}
-              >
-                <span className="tt">{trackLabel(t)}</span>
-                <span className="du">{formatTime(t.duration)}</span>
-              </div>
-            ))}
-            {menu}
+          <div className="tracklist" {...mem}>
+            <ListHeader />
+            {rowsFor(sortedTracks, "list")}
           </div>
         )}
+        {menu}
       </div>
     );
   }
@@ -473,18 +743,34 @@ export function LibraryView() {
     const list = query ? folders.filter((f) => f.name.toLowerCase().includes(query)) : folders;
     return (
       <div className="view">
+        <div className="lib-head">
+          <h2 className="lib-title">Folders</h2>
+          <span className="lib-count">{folders.length}</span>
+        </div>
         {list.length === 0 ? (
           <div className="empty">{query ? "No matches." : "No folders."}</div>
         ) : (
-          <div className="tracklist">
+          <div className="tracklist" {...mem}>
             {list.map((f) => (
-              <div key={f.path} className="trow" onClick={() => lib.openFolder(f)}>
-                <span className="tt">{f.name}</span>
-                <span className="du">{f.tracks.length} tracks</span>
+              <div
+                key={f.path}
+                className="trow lrow lrow--folder"
+                onClick={() => lib.openFolder(f)}
+                onContextMenu={openMenu(lib.folderMenuItems(f))}
+              >
+                <span className="lrow-art">
+                  <Art path={f.tracks[0]?.path} />
+                </span>
+                <span className="lrow-main">
+                  <span className="tt">{f.name}</span>
+                  <span className="ar">{f.path}</span>
+                </span>
+                <span className="du">{songs(f.tracks.length)}</span>
               </div>
             ))}
           </div>
         )}
+        {menu}
       </div>
     );
   }
@@ -496,35 +782,47 @@ export function LibraryView() {
       const id = useLocalPlaylists.getState().create();
       void lib.openPlaylist(id);
     };
+    const card = (p: LibraryPlaylist) => (
+      <div
+        key={p.id}
+        className="card"
+        onClick={() => void lib.openPlaylist(p.id)}
+        onContextMenu={openMenu(lib.playlistMenuItems(p))}
+      >
+        <div className="cover">
+          <Mosaic items={p.mosaic} />
+        </div>
+        <Marquee className="ct" text={p.name} hover />
+        <div className="ca">{songs(p.songCount)}</div>
+      </div>
+    );
     return (
       <div className="view">
-        {source === "local" && (
-          <div className="lib-bar">
-            <button className="seg-btn" onClick={newLocal}>
-              + New Playlist
-            </button>
-          </div>
-        )}
-        {list.length === 0 ? (
-          <div className="empty">
-            {query
-              ? "No matches."
-              : source === "server"
-                ? "No playlists on your server."
-                : "No playlists yet. Create one, or right-click tracks and albums to add them."}
-          </div>
+        <div className="lib-head">
+          <h2 className="lib-title">Playlists</h2>
+          <span className="lib-count">{playlists.length}</span>
+        </div>
+        {list.length === 0 && (query || source === "server") ? (
+          <div className="empty">{query ? "No matches." : "No playlists on your server."}</div>
         ) : (
-          <div className="tracklist">
-            {list.map((p) => (
-              <div key={p.id} className="trow" onClick={() => void lib.openPlaylist(p.id)}>
-                <span className="tt">{p.name}</span>
-                <span className="du">
-                  {p.songCount ?? ""} {p.songCount ? "tracks" : ""}
-                </span>
+          <div className="grid" {...mem}>
+            {source === "local" && !query && (
+              <div className="card card--new" onClick={newLocal}>
+                <div className="cover">
+                  <span className="card-new-plus" aria-hidden="true">
+                    +
+                  </span>
+                </div>
+                <div className="ct">New Playlist</div>
+                <div className="ca">
+                  {playlists.length ? "" : "Or right-click any song to add it"}
+                </div>
               </div>
-            ))}
+            )}
+            {list.map(card)}
           </div>
         )}
+        {menu}
       </div>
     );
   }
@@ -534,13 +832,44 @@ export function LibraryView() {
   return (
     <div className="view">
       {notice}
-      {cards.length > 1 && sortBar}
-      {searching && list.length === 0 ? <div className="empty">Searching…</div> : albumGrid(list)}
-      {/* Large libraries stream in page by page — say so, so a partial grid doesn't read as
-          "these are all my albums". */}
+      <div className="lib-head">
+        <h2 className="lib-title">Albums</h2>
+        <span className="lib-count">{cards.length}</span>
+        <div className="spacer" />
+        {cards.length > 1 && (
+          <div className="lib-bar lib-bar--inline">
+            <span className="lib-sort-lbl">SORT</span>
+            {(
+              [
+                ["artist", "Artist"],
+                ["name", "Title"],
+                ["year", "Year"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                className={`seg-btn${sort === k ? " on" : ""}`}
+                onClick={() => setSort(k)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {searching && list.length === 0 ? (
+        <div className="empty">Searching…</div>
+      ) : list.length === 0 ? (
+        <div className="empty">{query ? "No matches." : "No albums found."}</div>
+      ) : (
+        <div className="grid" {...mem}>
+          {lib.sortCards(list).map(albumCard)}
+        </div>
+      )}
       {albumsLoading && !query && (
         <div className="loading-more">Loading more albums… ({cards.length} so far)</div>
       )}
+      {menu}
     </div>
   );
 }

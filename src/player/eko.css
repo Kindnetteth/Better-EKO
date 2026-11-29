@@ -1068,9 +1068,15 @@ button.np-art:hover {
 .app .qart,
 .app .trow .hist-art,
 .app .np-art,
+.app .ph-art,
+.app .lrow-art,
+.app .mosaic-cell,
 .app[data-theme] .np .art,
 .app[data-theme] .cover,
-.app[data-theme] .detail-head .art {
+.app[data-theme] .detail-head .art,
+.app[data-theme] .ph-art,
+.app[data-theme] .lrow-art,
+.app[data-theme] .mosaic-cell {
   background-color: var(--art-bg);
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-opacity='0.55' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18V5l12-2v13'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Ccircle cx='18' cy='16' r='3'/%3E%3C/svg%3E"),
@@ -1831,4 +1837,409 @@ label.imp-list:hover {
   inset: 0 0 auto 0;
   height: 30px;
   z-index: 301;
+}
+
+/* ══ Library ═════════════════════════════════════════════════════════════════
+   Albums / Artists / Tracks / Folders / Playlists, and the album, artist,
+   playlist and folder pages. */
+.lib-head {
+  align-items: center;
+  margin-bottom: 14px;
+}
+.lib-head .spacer {
+  flex: 1;
+}
+.lib-bar--inline {
+  margin: 0;
+}
+.lc-ph {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.cover > img,
+.ph-art > img,
+.mosaic-cell > img,
+.lrow-art > img {
+  position: relative;
+  z-index: 1;
+}
+.cover.round,
+.ph-art.round {
+  border-radius: 50%;
+}
+.cover.round::after {
+  border-radius: 50%;
+}
+.mosaic {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+.mosaic-cell {
+  position: relative;
+  overflow: hidden;
+  background: var(--art-bg);
+}
+.mosaic-cell img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Cards: quick play button on hover, "new playlist" tile. */
+.card-play {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 0;
+  display: grid;
+  place-items: center;
+  color: var(--accent-ink);
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 0.18s var(--ec),
+    transform 0.18s var(--ec);
+  cursor: pointer;
+}
+.card-play svg {
+  width: 16px;
+  height: 16px;
+  margin-left: 2px;
+}
+.card:hover .card-play {
+  opacity: 1;
+  transform: none;
+}
+.app .card--new .cover,
+.app[data-theme] .card--new .cover {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  box-shadow: var(--in);
+}
+.card--new .cover::after {
+  display: none;
+}
+.card-new-plus {
+  font: 300 46px/1 var(--font);
+  color: var(--ink-3);
+}
+.card--new:hover .card-new-plus {
+  color: var(--accent);
+}
+.grid--artists .ct,
+.grid--artists .ca {
+  text-align: center;
+}
+.grid--inline {
+  overflow: visible;
+  padding-bottom: 6px;
+}
+
+/* Pages (album / artist / playlist / folder): the whole page scrolls. */
+.lib-page {
+  min-height: 0;
+}
+.lib-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 18px 24px;
+  margin: 0 -18px;
+}
+.lib-scroll::-webkit-scrollbar {
+  width: 9px;
+}
+.lib-scroll::-webkit-scrollbar-thumb {
+  background: var(--dark);
+  border-radius: 9px;
+  border: 2px solid var(--bg);
+}
+.lib-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2, var(--ink-3));
+  font: 600 12px/1 var(--font);
+  padding: 6px 10px 6px 4px;
+  margin: 0 0 10px -4px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.lib-back:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.lib-back span {
+  font-size: 18px;
+  line-height: 0.6;
+}
+.ph {
+  display: flex;
+  gap: 24px;
+  align-items: flex-end;
+  margin: 2px 0 22px;
+}
+.ph-art {
+  flex: 0 0 auto;
+  width: 176px;
+  height: 176px;
+  border-radius: 16px;
+  overflow: hidden;
+  position: relative;
+  background: var(--art-bg);
+  box-shadow: var(--lift);
+}
+.ph-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ph-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ph-kicker {
+  font: 700 9.5px/1 var(--font);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.ph-title h2 {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  line-height: 1.12;
+  margin: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.ph-title .pl-title-input {
+  font-size: 30px;
+  width: 100%;
+}
+.ph-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font: 500 13px/1.4 var(--font);
+  color: var(--ink-3);
+}
+.ph-sub .dot {
+  opacity: 0.6;
+}
+.ph-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: 600 13px/1.4 var(--font);
+  color: var(--ink);
+  cursor: pointer;
+}
+.ph-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.ph-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.ph-actions .btn {
+  gap: 7px;
+}
+.ph-actions .btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+}
+.ph-more {
+  min-width: 38px;
+  justify-content: center;
+  font-size: 16px;
+  letter-spacing: 1px;
+}
+.lib-h3 {
+  font: 700 15px/1.2 var(--font);
+  margin: 18px 0 10px;
+}
+.lib-hint {
+  margin: 12px 4px 0;
+  font: 500 11.5px/1.4 var(--font);
+  color: var(--ink-3);
+}
+
+/* Track rows: "album" (number + title) and "list" (art + title/artist + album). */
+.tracks {
+  display: flex;
+  flex-direction: column;
+}
+.lrow {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 12px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
+}
+.lrow--album {
+  grid-template-columns: 26px minmax(0, 1fr) auto auto;
+  padding: 9px 12px;
+  contain-intrinsic-size: auto 40px;
+}
+.lrow--list,
+.lrow-head {
+  grid-template-columns: 38px minmax(0, 1.5fr) minmax(0, 1fr) auto auto;
+}
+.lrow--folder {
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+}
+.lrow .n {
+  width: auto;
+  display: flex;
+  justify-content: flex-end;
+}
+.lrow .n .eqglyph {
+  height: 12px;
+}
+.lrow-art {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--art-bg);
+  flex: 0 0 auto;
+}
+.lrow-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.lrow-playing {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+.lrow-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lrow-main .tt {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lrow-main .ar {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lrow-album {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lrow .du {
+  text-align: right;
+  min-width: 38px;
+}
+.lrow-head {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+  padding: 0 12px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  font: 700 9.5px/1 var(--font);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.lrow-head .lrow-art {
+  height: 0;
+  background: none;
+}
+.lrow-head .du {
+  font: inherit;
+  text-align: right;
+  min-width: 38px;
+}
+.lrow.drop-over {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.lrow[draggable="true"] {
+  cursor: grab;
+}
+@media (max-width: 760px) {
+  .lrow--list,
+  .lrow-head {
+    grid-template-columns: 38px minmax(0, 1fr) auto auto;
+  }
+  .lrow-album {
+    display: none;
+  }
+  .ph-art {
+    width: 120px;
+    height: 120px;
+  }
+  .ph-title h2,
+  .ph-title .pl-title-input {
+    font-size: 22px;
+  }
+}
+
+/* Context menu submenus ("Add to Playlist ▸"). */
+.ctx-item--sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.ctx-item--sub.open {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.ctx-caret {
+  font-size: 15px;
+  line-height: 0.6;
+  opacity: 0.7;
+}
+.ctxmenu--sub {
+  max-height: 60vh;
+  overflow-y: auto;
 }
