@@ -7,6 +7,8 @@ export function VizWindow() {
   return (
     <div className="app viz-window" data-theme="dark">
       <MilkdropOverlay standalone />
+      {/* Drag the pop-out by its top edge (there's no title bar on macOS). */}
+      <div className="viz-drag" data-tauri-drag-region />
     </div>
   );
 }

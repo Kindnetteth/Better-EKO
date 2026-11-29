@@ -169,8 +169,7 @@ export interface NowPlaying {
 /** Where a queued track's audio comes from. Mirrors the Rust `ItemMedia` enum. */
 export type ItemMedia =
   | { kind: "file"; path: string }
-  | { kind: "remote"; id: string; server: string }
-  | { kind: "drive"; id: string; account: string };
+  | { kind: "remote"; id: string; server: string };
 
 /** One slot in the engine's play queue. Mirrors the Rust `QueueItem` struct. */
 export interface QueueItem {

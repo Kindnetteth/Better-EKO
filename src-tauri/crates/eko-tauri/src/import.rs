@@ -461,7 +461,7 @@ pub fn import_sources(app: AppHandle) -> Vec<Source> {
             name: "Evermusic",
             found: db.is_file(),
             detail: if db.is_file() {
-                "Playlists, including songs from your Google Drive".into()
+                "Your Evermusic playlists".into()
             } else {
                 "Evermusic isn't set up on this Mac".into()
             },

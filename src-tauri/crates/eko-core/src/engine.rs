@@ -338,11 +338,6 @@ impl DspSnapshot {
 pub enum Source {
     File(String),
     Url(String),
-    /// An HTTP(S) stream that needs `Authorization: Bearer <token>` (Google Drive).
-    AuthUrl {
-        url: String,
-        bearer: String,
-    },
     /// Play from the offline encrypted cache (Pro only). `plain_len` is the original
     /// plaintext file size stored in the cache index (required for seek).
     #[cfg(feature = "pro")]
@@ -1042,12 +1037,7 @@ fn open_source(src: Source) -> Option<OpenSource> {
                 ext,
             )
         }
-        src @ (Source::Url(_) | Source::AuthUrl { .. }) => {
-            let (url, bearer) = match src {
-                Source::Url(u) => (u, None),
-                Source::AuthUrl { url, bearer } => (url, Some(bearer)),
-                _ => unreachable!(),
-            };
+        Source::Url(url) => {
             let buf = Arc::new(Mutex::new(Vec::<u8>::new()));
             let done = Arc::new(AtomicBool::new(false));
             {
@@ -1058,11 +1048,7 @@ fn open_source(src: Source) -> Option<OpenSource> {
                         .timeout(Duration::from_secs(60))
                         .build()
                         .unwrap_or_else(|_| reqwest::blocking::Client::new());
-                    let mut req = client.get(&url);
-                    if let Some(token) = &bearer {
-                        req = req.bearer_auth(token);
-                    }
-                    match req.send().and_then(|r| r.error_for_status()) {
+                    match client.get(&url).send().and_then(|r| r.error_for_status()) {
                         Ok(mut resp) => {
                             let mut chunk = vec![0u8; 65536];
                             loop {

@@ -56,7 +56,7 @@ impl PlayerState {
         };
         np.cover_path = match &item.media {
             ItemMedia::File { path } => path.clone(),
-            ItemMedia::Remote { .. } | ItemMedia::Drive { .. } => String::new(),
+            ItemMedia::Remote { .. } => String::new(),
         };
         np.index = index as i64;
         np.total = total as i64;
@@ -344,7 +344,7 @@ mod tests {
         fn resolve(&self, media: &ItemMedia) -> Option<Source> {
             match media {
                 ItemMedia::File { path } => Some(Source::File(path.clone())),
-                ItemMedia::Remote { .. } | ItemMedia::Drive { .. } => None,
+                ItemMedia::Remote { .. } => None,
             }
         }
     }

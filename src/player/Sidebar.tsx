@@ -36,12 +36,6 @@ const ICON: Record<string, ReactNode> = {
       <path d="M5 12.5l4.5 4.5L19 7" />
     </>
   ),
-  drive: (
-    <>
-      <path d="M8.5 3h7l6 10.5-3.5 6h-12L2.5 13.5z" />
-      <path d="M8.5 3l6 10.5M15.5 3l-6 10.5M2.5 13.5h19" />
-    </>
-  ),
   history: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -148,7 +142,6 @@ export function Sidebar() {
             onClick={() => go("offline")}
           />
         )}
-        <Item id="drive" label="Google Drive" active={isLib("drive")} onClick={() => go("drive")} />
         <Item
           id="history"
           label="History"

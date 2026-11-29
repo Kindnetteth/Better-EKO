@@ -12,8 +12,6 @@ import { useSubsonic } from "../subsonic/useSubsonic";
 import { useSignalPath } from "../hooks/useSignalPath";
 import { UpdatePanel } from "../player/UpdatePanel";
 import { UPDATER_ENABLED } from "../store/useUpdaterStore";
-import { useDrive } from "../gdrive/useDrive";
-import { DriveSetup } from "../gdrive/DriveSetup";
 import { useImport } from "../import/useImport";
 
 const TABS: { id: SettingsTab; label: string }[] = [
@@ -24,7 +22,6 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: "library", label: "Library" },
   { id: "playback", label: "Playback" },
   { id: "server", label: "Server" },
-  { id: "drive", label: "Google Drive" },
   { id: "about", label: "About" },
 ];
 
@@ -493,7 +490,7 @@ function LibraryTab() {
       <Section title="Import">
         <Row
           label="Playlists from another player"
-          hint="Evermusic, Apple Music / iTunes, MusicBee, or .m3u / .pls / .xspf files. Songs are matched to files on this computer or in your Google Drive."
+          hint="Evermusic, Apple Music / iTunes, MusicBee, or .m3u / .pls / .xspf files. Songs are matched to the files on this computer."
         >
           <button
             className="btn"
@@ -855,86 +852,6 @@ function ServerForm({ onDone, canCancel }: { onDone: () => void; canCancel: bool
   );
 }
 
-function DriveTab() {
-  const d = useDrive();
-  const [showKey, setShowKey] = useState(false);
-  useEffect(() => {
-    void useDrive.getState().refresh();
-    void useDrive.getState().refreshCache();
-  }, []);
-  const mb = d.cacheBytes / 1e6;
-  return (
-    <>
-      <Section title="Accounts">
-        {d.accounts.length === 0 ? (
-          <p className="set-note">
-            No Google account connected. Connect one to play the music in your Drive.
-          </p>
-        ) : (
-          d.accounts.map((a) => (
-            <Row key={a.email} label={a.name || a.email} hint={a.name ? a.email : undefined}>
-              <button className="btn ghost" onClick={() => void d.disconnect(a.email)}>
-                Disconnect
-              </button>
-            </Row>
-          ))
-        )}
-        <div className="set-actions">
-          <button
-            className="btn"
-            disabled={!d.configured || d.connecting}
-            onClick={() => void d.connect()}
-          >
-            {d.connecting
-              ? "Waiting for Google…"
-              : d.accounts.length
-                ? "Connect another account"
-                : "Connect Google Drive"}
-          </button>
-        </div>
-        {d.connecting && (
-          <p className="set-note">Finish signing in in your browser, then come back here.</p>
-        )}
-        {d.error && <p className="set-note drive-error">{d.error}</p>}
-        {!d.configured && (
-          <p className="set-note">Set up your Google key below first (one time, free).</p>
-        )}
-      </Section>
-      <Section title="Offline downloads">
-        <Row
-          label="Downloaded songs"
-          hint="Songs you download from Google Drive play without internet. Removing them frees the space; your Drive is never changed."
-        >
-          <span className="set-value">
-            {mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb.toFixed(0)} MB`}
-          </span>
-          <button
-            className="btn ghost"
-            disabled={d.cacheBytes === 0}
-            onClick={() => void d.clearCache()}
-          >
-            Remove all
-          </button>
-        </Row>
-      </Section>
-      <Section title="Google key">
-        {d.configured && !showKey ? (
-          <Row
-            label="Set up"
-            hint="Your own Google key, used only by you. Change it if you made a new one."
-          >
-            <button className="btn ghost" onClick={() => setShowKey(true)}>
-              Change key
-            </button>
-          </Row>
-        ) : (
-          <DriveSetup compact={d.configured} />
-        )}
-      </Section>
-    </>
-  );
-}
-
 function AboutTab() {
   const [version, setVersion] = useState("");
   useEffect(() => {
@@ -1030,7 +947,6 @@ export function SettingsPanel() {
             {tab === "library" && <LibraryTab />}
             {tab === "playback" && <PlaybackTab />}
             {tab === "server" && <ServerTab />}
-            {tab === "drive" && <DriveTab />}
             {tab === "about" && <AboutTab />}
           </div>
         </div>

@@ -71,7 +71,6 @@ export function HistoryView() {
       if (t.server && activeServer && t.server !== activeServer) return "Other server";
       return null;
     }
-    if (t.drive) return null;
     return missing.has(t.path) ? "File not found" : null;
   };
 

@@ -7,7 +7,6 @@ import { OfflineView, SmartPlaylistsView } from "@pro";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { HistoryView } from "./HistoryView";
-import { DriveView } from "./DriveView";
 import { useLocal } from "../local/useLocal";
 import { useLocalPlaylists } from "../local/useLocalPlaylists";
 import { useSubsonic } from "../subsonic/useSubsonic";
@@ -146,7 +145,6 @@ export function LibraryView() {
 
   // ---- history (independent of the source) ----
   if (section === "history") return <HistoryView />;
-  if (section === "drive") return <DriveView />;
 
   // ---- offline section (Pro) ----
   if (section === "offline") return <OfflineView />;
@@ -157,7 +155,7 @@ export function LibraryView() {
   // ---- empty states ----
   if (source === "server" && !connected) return <ServerEmptyState />;
   // No music folder yet: albums/artists/tracks/folders have nothing to show, but playlists
-  // (imported ones, Google Drive songs) and an open playlist still do.
+  // (imported ones) and an open playlist still do.
   if (source === "local" && !localRoot && section !== "playlists" && !detail) {
     return (
       <div className="empty-state">

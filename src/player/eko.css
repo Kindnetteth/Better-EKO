@@ -1687,88 +1687,6 @@ button.np-art:hover {
   padding: 0 4px;
 }
 
-/* ── Google Drive ─────────────────────────────────────────────────────────── */
-.drive-head .drive-accounts,
-.drive-roots {
-  display: inline-flex;
-}
-.drive-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 2px 0 10px;
-  flex-wrap: wrap;
-}
-.drive-crumbs {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 2px;
-  min-width: 0;
-}
-.drive-crumb {
-  border: 0;
-  background: transparent;
-  color: var(--ink-3);
-  font: 600 12px/1.2 var(--font);
-  padding: 4px 6px;
-  border-radius: 6px;
-  cursor: pointer;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.drive-crumb:hover {
-  color: var(--ink);
-}
-.drive-crumb.on {
-  color: var(--ink);
-}
-.drive-sep {
-  color: var(--ink-3);
-  opacity: 0.6;
-  padding: 0 2px;
-}
-.drive-actions {
-  display: flex;
-  gap: 8px;
-  margin: 0 0 10px;
-}
-.drive-note {
-  font: 500 12px/1.4 var(--font);
-  color: var(--ink-3);
-  margin: 0 0 8px;
-}
-.drive-error {
-  color: #e5674e;
-}
-.drive-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.drive-row .tt {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.drive-ic svg {
-  width: 18px;
-  height: 18px;
-  display: block;
-  color: var(--ink-3);
-}
-.drive-row.is-folder .drive-ic svg {
-  color: var(--accent);
-}
-.tag.tag--ok {
-  color: var(--accent);
-}
-
 /* ── Import wizard ────────────────────────────────────────────────────────── */
 .imp-card {
   width: min(560px, calc(100vw - 64px));
@@ -1883,16 +1801,8 @@ label.imp-list:hover {
   max-height: 160px;
   overflow-y: auto;
 }
-.imp-drive {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--bg2);
-  font: 500 12px/1.4 var(--font);
+.imp-error {
+  color: #e5674e;
 }
 .imp-actions {
   justify-content: flex-end;
@@ -1916,86 +1826,9 @@ label.imp-list:hover {
   background: #000;
   height: 100vh;
 }
-
-/* Google Drive one-time setup */
-.drive-connect {
-  max-width: 640px;
-  margin: 0 auto;
-}
-.gd-setup {
-  width: 100%;
-  text-align: left;
-  margin-top: 8px;
-}
-.gd-setup__intro {
-  font: 500 12.5px/1.5 var(--font);
-  color: var(--ink-3);
-  margin: 0 0 12px;
-  text-align: center;
-}
-.gd-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.gd-step {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--bg2);
-}
-.gd-step__n {
-  flex: 0 0 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font: 700 11px/1 var(--font);
-  color: var(--ink-2, var(--ink));
-  background: var(--bg);
-}
-.gd-step.done .gd-step__n {
-  color: var(--accent);
-}
-.gd-step__text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.gd-step__text b {
-  font: 700 12.5px/1.2 var(--font);
-  color: var(--ink);
-}
-.gd-step__text span {
-  font: 500 11.5px/1.45 var(--font);
-  color: var(--ink-3);
-}
-.gd-step .btn {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-.gd-step--last {
-  border: 1px solid var(--accent);
-}
-.gd-link {
-  border: 0;
-  background: transparent;
-  color: var(--ink-3);
-  font: 500 11.5px/1.4 var(--font);
-  margin-top: 10px;
-  cursor: pointer;
-  text-decoration: underline dotted;
-}
-.gd-manual {
-  margin-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.viz-drag {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 30px;
+  z-index: 301;
 }

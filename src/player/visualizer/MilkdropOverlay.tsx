@@ -398,7 +398,9 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
       }}
       onDoubleClick={close}
     >
-      <canvas ref={canvasRef} className="mdv-canvas" />
+      {/* Keyed by power mode: a restart gets a fresh canvas, because teardown releases the
+          old one's WebGL context (reusing it made the background window fail to start). */}
+      <canvas key={lowPower ? "low" : "full"} ref={canvasRef} className="mdv-canvas" />
       {error && <div className="mdv-error">Visualizer unavailable: {error}</div>}
       <div className={`mdv-name${nameVisible ? " show" : ""}`}>
         {fav && <span className="mdv-star">★</span>}

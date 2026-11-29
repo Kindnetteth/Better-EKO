@@ -1,18 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useImport } from "./useImport";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { useDrive } from "../gdrive/useDrive";
 import { useLocalPlaylists } from "../local/useLocalPlaylists";
-import { useSettingsStore } from "../store/useSettingsStore";
 import { useUiStore } from "../store/useUiStore";
-import {
-  driveIdsIn,
-  resolvePlaylists,
-  type ImportPlaylist,
-  type ImportSource,
-  type Resolved,
-} from "./resolve";
+import { resolvePlaylists, type ImportPlaylist, type ImportSource, type Resolved } from "./resolve";
 
 /**
  * Import playlists from another player: pick the player → tick playlists → done.
@@ -24,9 +16,6 @@ type Step = "pick" | "choose" | "working" | "done";
 export function ImportWizard() {
   const open = useImport((s) => s.open);
   const hide = useImport((s) => s.hide);
-  const accounts = useDrive((s) => s.accounts);
-  const driveReady = useDrive((s) => s.configured);
-  const connecting = useDrive((s) => s.connecting);
   const [step, setStep] = useState<Step>("pick");
   const [sources, setSources] = useState<ImportSource[]>([]);
   const [source, setSource] = useState<ImportSource | null>(null);
@@ -45,13 +34,7 @@ export function ImportWizard() {
     void invoke<ImportSource[]>("import_sources")
       .then(setSources)
       .catch(() => setSources([]));
-    void useDrive.getState().refresh();
   }, [open]);
-
-  const driveIds = useMemo(
-    () => driveIdsIn(lists.filter((_, i) => picked.has(i))),
-    [lists, picked],
-  );
 
   if (!open) return null;
 
@@ -127,7 +110,7 @@ export function ImportWizard() {
             <>
               <p className="set-note">
                 Choose where your playlists are. EKO reads them without changing anything in the
-                other player, then finds each song on this computer or in your Google Drive.
+                other player, then finds each song on this computer.
               </p>
               <div className="imp-sources">
                 {sources.map((s) => (
@@ -142,7 +125,7 @@ export function ImportWizard() {
                   </button>
                 ))}
               </div>
-              {error && <p className="set-note drive-error">{error}</p>}
+              {error && <p className="set-note imp-error">{error}</p>}
             </>
           )}
 
@@ -165,46 +148,17 @@ export function ImportWizard() {
               </div>
               <div className="imp-lists">
                 {lists.map((p, i) => {
-                  const drive = p.items.filter((it) => it.driveId).length;
                   return (
                     <label key={i} className="imp-list">
                       <input type="checkbox" checked={picked.has(i)} onChange={() => toggle(i)} />
                       <span className="imp-list__name">{p.name}</span>
                       <span className="imp-list__count">
                         {p.items.length} song{p.items.length === 1 ? "" : "s"}
-                        {drive ? ` · ${drive} on Google Drive` : ""}
                       </span>
                     </label>
                   );
                 })}
               </div>
-              {driveIds.length > 0 && accounts.length === 0 && (
-                <div className="imp-drive">
-                  <span>
-                    {driveIds.length} of these songs are on Google Drive. Connect it to include
-                    them.
-                  </span>
-                  {driveReady ? (
-                    <button
-                      className="btn"
-                      disabled={connecting}
-                      onClick={() => void useDrive.getState().connect()}
-                    >
-                      {connecting ? "Waiting for Google…" : "Connect Google Drive"}
-                    </button>
-                  ) : (
-                    <button
-                      className="btn"
-                      onClick={() => {
-                        hide();
-                        useSettingsStore.getState().openSettings("drive");
-                      }}
-                    >
-                      Set up Google Drive
-                    </button>
-                  )}
-                </div>
-              )}
               <div className="set-actions imp-actions">
                 <button className="btn ghost" onClick={() => setStep("pick")}>
                   Back
@@ -240,10 +194,6 @@ export function ImportWizard() {
                         {r.tracks.length
                           ? `${r.tracks.length} song${r.tracks.length === 1 ? "" : "s"}`
                           : "Not imported"}
-                        {r.fromDrive ? ` · ${r.fromDrive} from Google Drive` : ""}
-                        {r.waitingForDrive
-                          ? ` · ${r.waitingForDrive} play once Google Drive is connected`
-                          : ""}
                         {r.missing.length ? (
                           <button
                             className="imp-missing"
@@ -260,7 +210,6 @@ export function ImportWizard() {
                           <li key={k}>
                             {m.title || m.path || "Unknown song"}
                             {m.artist ? ` — ${m.artist}` : ""}
-                            {m.driveId && !accounts.length ? " (Google Drive not connected)" : ""}
                           </li>
                         ))}
                       </ul>

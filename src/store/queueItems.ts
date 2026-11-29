@@ -16,7 +16,6 @@ export function withQids(tracks: Track[]): Track[] {
 /** The same song: same server id, or the same local file. */
 export function sameSong(a: Track, b: Track): boolean {
   if (a.subsonicId || b.subsonicId) return !!a.subsonicId && a.subsonicId === b.subsonicId;
-  if (a.drive || b.drive) return !!a.drive && a.drive.id === b.drive?.id;
   return !!a.path && a.path === b.path;
 }
 
@@ -76,9 +75,7 @@ export function toQueueItem(t: Track): QueueItem {
     uid: t.qid ?? t.id,
     media: t.subsonicId
       ? { kind: "remote", id: t.subsonicId, server: t.server ?? "" }
-      : t.drive
-        ? { kind: "drive", id: t.drive.id, account: t.drive.account }
-        : { kind: "file", path: t.path },
+      : { kind: "file", path: t.path },
     title: t.title ?? "Unknown",
     artist: t.artist ?? "",
     album: t.album ?? "",

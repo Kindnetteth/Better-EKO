@@ -18,6 +18,21 @@ installRoundRectPolyfill();
 // Platform hook for CSS (Windows gets its own title-bar spacing, scrollbars, …).
 document.documentElement.dataset.platform = isMac ? "mac" : "win";
 
+// No browser right-click menu ("Reload", "Inspect"…) anywhere in the app: EKO's own menus
+// open on their own elements, and text fields keep the native one for copy / paste.
+document.addEventListener("contextmenu", (e) => {
+  const t = e.target as HTMLElement | null;
+  const editable =
+    !!t &&
+    (t.isContentEditable ||
+      t.tagName === "TEXTAREA" ||
+      (t.tagName === "INPUT" &&
+        !["button", "checkbox", "radio", "range", "submit"].includes(
+          (t as HTMLInputElement).type,
+        )));
+  if (!editable) e.preventDefault();
+});
+
 const label = getCurrentWindow().label;
 const isMini = label === "mini";
 

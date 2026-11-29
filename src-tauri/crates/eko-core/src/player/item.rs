@@ -18,15 +18,6 @@ pub enum ItemMedia {
         /// `eko_net::urls::server_key` of the server the track was listed by.
         server: String,
     },
-    /// A file in a connected Google Drive: the Drive file id and the account (email) it
-    /// was listed with. Like `Remote`, never a URL or a token; the resolver signs the
-    /// request when the item starts.
-    Drive {
-        /// Google Drive file id.
-        id: String,
-        /// The Google account (email) that can read it.
-        account: String,
-    },
 }
 
 /// One slot in the play queue.

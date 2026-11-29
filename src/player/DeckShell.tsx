@@ -51,11 +51,7 @@ export function DeckShell() {
   const cur = np.track;
   const kind = container(cur);
   // Artist / album line, with sensible fallbacks for untagged files.
-  const folder = cur?.drive
-    ? "Google Drive"
-    : cur && isFileTrack(cur)
-      ? baseName(dirName(cur.path))
-      : undefined;
+  const folder = cur && isFileTrack(cur) ? baseName(dirName(cur.path)) : undefined;
   const sub = cur
     ? [cur.artist, cur.album].filter(Boolean).join(" — ") || folder || "Unknown artist"
     : "Pick something to play";

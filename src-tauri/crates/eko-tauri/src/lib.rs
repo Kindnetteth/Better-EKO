@@ -3,7 +3,6 @@ mod broadcast;
 mod commands;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod media;
-mod gdrive;
 mod import;
 mod player;
 mod stream;
@@ -722,7 +721,6 @@ pub fn run() {
     builder = builder.manage(MenuItems::default());
     builder = builder.manage(PendingOpen::default());
     builder = builder.manage(commands::loudness::LoudnessCache::default());
-    builder = builder.manage(gdrive::Drive::default());
     builder = builder.manage(viz::VizWindow::default());
 
     // Windows/Linux: opening files while EKO runs starts a second process with the paths
@@ -941,19 +939,6 @@ pub fn run() {
             commands::engine::engine_set_soft_clip,
             commands::engine::engine_waveform,
             commands::loudness::loudness_get,
-            gdrive::gdrive_status,
-            gdrive::gdrive_set_client,
-            gdrive::gdrive_use_key_file,
-            gdrive::gdrive_add_account,
-            gdrive::gdrive_remove_account,
-            gdrive::gdrive_list,
-            gdrive::gdrive_walk,
-            gdrive::gdrive_find,
-            gdrive::gdrive_download,
-            gdrive::gdrive_downloaded,
-            gdrive::gdrive_remove_downloads,
-            gdrive::gdrive_cache_size,
-            gdrive::gdrive_clear_cache,
             import::import_sources,
             import::import_read,
             viz::viz_window,
