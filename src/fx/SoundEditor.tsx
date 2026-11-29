@@ -3,6 +3,7 @@ import { usePlayerStore } from "../store/usePlayerStore";
 import { AdvancedEq } from "../player/AdvancedEq";
 import { useContextMenu, type MenuItem } from "../player/ContextMenu";
 import { useSound } from "./useSound";
+import { groupProfiles } from "./profiles";
 import { DEFAULT_FX, type FxModuleKey, type FxSettings } from "./types";
 import {
   FX_MODULES,
@@ -138,12 +139,18 @@ export function SoundEditor() {
   const setModule = (key: FxModuleKey, patch: Record<string, number | boolean>) =>
     st().setFx((f) => ({ ...f, [key]: { ...moduleOf(f, key), ...patch } }) as FxSettings);
 
-  const profileMenu: MenuItem[] = st()
-    .profiles()
-    .map((p) => ({
+  const profileMenu: MenuItem[] = (() => {
+    const item = (p: ReturnType<typeof st>["custom"][number]) => ({
       label: `${p.id === activeId ? "✓" : "\u2003"}\u2002${p.name}`,
       onSelect: () => st().apply(p.id),
-    }));
+    });
+    const out: MenuItem[] = [];
+    for (const [title, list] of groupProfiles(st().profiles())) {
+      if (title) out.push({ label: title, submenu: list.map(item) });
+      else out.push(...list.map(item));
+    }
+    return out;
+  })();
   const moreMenu: MenuItem[] = [
     { label: "Save", disabled: !edited || !!active.builtIn, onSelect: () => st().save() },
     {

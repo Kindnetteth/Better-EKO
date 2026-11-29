@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useSound } from "./useSound";
+import { groupProfiles } from "./profiles";
 
 /**
  * The simple way to change the sound: a pill on Now Playing showing the profile, opening a
@@ -42,22 +43,25 @@ export function SoundPicker() {
         <>
           <div className="backdrop" onClick={() => setOpen(false)} />
           <div className="sndp-pop" role="menu">
-            <div className="sndp-grid">
-              {st()
-                .profiles()
-                .map((p) => (
-                  <button
-                    key={p.id}
-                    role="menuitemradio"
-                    aria-checked={p.id === activeId}
-                    className={`sndp-item${p.id === activeId ? " on" : ""}`}
-                    onClick={() => st().apply(p.id)}
-                  >
-                    <b>{p.name}</b>
-                    <span>{p.blurb ?? "Your profile"}</span>
-                  </button>
-                ))}
-            </div>
+            {groupProfiles(st().profiles()).map(([title, list]) => (
+              <div key={title ?? "top"} className="sndp-group">
+                {title && <div className="sndp-h">{title}</div>}
+                <div className="sndp-grid">
+                  {list.map((p) => (
+                    <button
+                      key={p.id}
+                      role="menuitemradio"
+                      aria-checked={p.id === activeId}
+                      className={`sndp-item${p.id === activeId ? " on" : ""}`}
+                      onClick={() => st().apply(p.id)}
+                    >
+                      <b>{p.name}</b>
+                      <span>{p.blurb ?? "Your profile"}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
             <button className="sndp-edit" onClick={edit}>
               Edit sound…
             </button>

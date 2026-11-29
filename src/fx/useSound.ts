@@ -3,7 +3,13 @@ import { invoke } from "@tauri-apps/api/core";
 import type { PeqParams } from "../audio/nativeEngine";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { isFileTrack } from "../types";
-import { BUILT_IN_PROFILES, ORIGINAL_ID, graphicToPeq, type SoundProfile } from "./profiles";
+import {
+  BUILT_IN_PROFILES,
+  ORIGINAL_ID,
+  RENAMED_PROFILES,
+  graphicToPeq,
+  type SoundProfile,
+} from "./profiles";
 import { eqAudible, fxAudible, same, withDefaults, type FxSettings } from "./types";
 
 /**
@@ -236,10 +242,17 @@ export function startSound(): () => void {
     }
   }
   const s = useSound.getState();
-  if (!s.profiles().some((p) => p.id === s.activeId)) useSound.setState({ activeId: ORIGINAL_ID });
+  const renamed = RENAMED_PROFILES[s.activeId];
+  if (!renamed && !s.profiles().some((p) => p.id === s.activeId))
+    useSound.setState({ activeId: ORIGINAL_ID });
   useSound.setState({ ready: true });
-  setEq(useSound.getState().eq);
-  pushFx(useSound.getState().fx, true);
+  if (renamed) {
+    // A built-in that was renamed (and rebuilt): switch to the new version.
+    useSound.getState().apply(renamed);
+  } else {
+    setEq(useSound.getState().eq);
+    pushFx(useSound.getState().fx, true);
+  }
 
   // The Advanced EQ edits the player store directly: mirror it here.
   const unEq = usePlayerStore.subscribe((st, prev) => {

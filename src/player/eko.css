@@ -2512,3 +2512,19 @@ label.imp-list:hover {
 .sndp-edit:hover {
   color: var(--accent);
 }
+.sndp-pop {
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+}
+.sndp-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sndp-h {
+  margin: 4px 2px 0;
+  font: 700 9px/1 var(--font);
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}

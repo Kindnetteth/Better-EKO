@@ -54,7 +54,7 @@ describe("sound profiles", () => {
   });
 
   it("edits mark the profile Edited until saved or reverted", () => {
-    useSound.getState().apply("warm");
+    useSound.getState().apply("tape");
     useSound.getState().setFx((f) => ({ ...f, outputDb: -2 }));
     expect(useSound.getState().edited()).toBe(true);
     useSound.getState().revert();
@@ -93,16 +93,16 @@ describe("sound profiles", () => {
   });
 
   it("profiles and the live sound survive a restart", () => {
-    useSound.getState().apply("distant");
-    useSound.getState().setFx((f) => ({ ...f, outputDb: -5 }));
+    useSound.getState().apply("next-room");
+    useSound.getState().setFx((f) => ({ ...f, outputDb: -8 }));
     const saved = JSON.parse(mem.get("eko.sound.v1")!);
-    expect(saved.activeId).toBe("distant");
-    expect(saved.fx.outputDb).toBe(-5);
+    expect(saved.activeId).toBe("next-room");
+    expect(saved.fx.outputDb).toBe(-8);
     // Simulate the next launch.
     useSound.setState({ activeId: ORIGINAL_ID, fx: structuredClone(DEFAULT_FX) });
     const stop = startSound();
-    expect(useSound.getState().activeId).toBe("distant");
-    expect(useSound.getState().fx.outputDb).toBe(-5);
+    expect(useSound.getState().activeId).toBe("next-room");
+    expect(useSound.getState().fx.outputDb).toBe(-8);
     expect(useSound.getState().edited()).toBe(true);
     stop();
   });
@@ -144,6 +144,14 @@ describe("migration and compatibility", () => {
       ["highShelf", 12000, 2],
     ]);
     expect(usePlayerStore.getState().eqMode).toBe("advanced");
+    stop();
+  });
+
+  it("a saved choice of a renamed profile moves to its new version", () => {
+    mem.set("eko.sound.v1", JSON.stringify({ custom: [], activeId: "distant", fx: DEFAULT_FX }));
+    const stop = startSound();
+    expect(useSound.getState().activeId).toBe("next-room");
+    expect(useSound.getState().edited()).toBe(false);
     stop();
   });
 
