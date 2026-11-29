@@ -29,7 +29,10 @@ export function readCover(path: string): Promise<string | null> {
   if (cache.has(path)) return Promise.resolve(cache.get(path) ?? null);
   let p = pending.get(path);
   if (!p) {
-    p = schedule(() => invoke<string | null>("read_cover", { path }))
+    // A hung read (offline network share, cloud placeholder) counts as "no cover" after
+    // a few seconds, so it can't hold up the queue.
+    const timeout = new Promise<null>((r) => setTimeout(() => r(null), 4000));
+    p = schedule(() => Promise.race([invoke<string | null>("read_cover", { path }), timeout]))
       .then((d) => d ?? null)
       .catch(() => null)
       .then((d) => {

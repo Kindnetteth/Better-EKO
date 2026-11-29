@@ -133,6 +133,8 @@ export interface SealInput {
   };
   volume: number;
   replaygainDb: number | null;
+  /** Effects or speed from a sound profile are audible. */
+  effects?: boolean;
   replaygainMode: RgMode;
 }
 

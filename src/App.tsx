@@ -18,6 +18,7 @@ import { startAutoReconnect } from "./subsonic/reconnect";
 import { useVisualizerStore } from "./player/visualizer/useVisualizerStore";
 import { startNormalization } from "./audio/normalize";
 import { useImport } from "./import/useImport";
+import { startSound, useSound } from "./fx/useSound";
 
 const isAudioPath = (p: string) =>
   AUDIO_EXTENSIONS.includes(p.split(".").pop()?.toLowerCase() ?? "");
@@ -49,12 +50,14 @@ function App() {
   useEffect(() => {
     usePlayerStore.getState().init();
     let stopAutosave = () => {};
+    let stopSound = () => {};
     let unlistenOpen: (() => void) | null = null;
     let unlistenNext: (() => void) | null = null;
     let disposed = false;
     restoreState().finally(() => {
       usePlayerStore.getState().resyncEngine();
       stopAutosave = startAutosave();
+      stopSound = startSound();
       // Only now take files opened from Finder: the restored session must not overwrite
       // them. Cold-launch opens are parked in Rust until this call; later ones arrive live.
       void listen<string[]>("open-files", (e) => openFiles(e.payload)).then((un) => {
@@ -150,6 +153,7 @@ function App() {
       unlistenNext?.();
       stopReconnect();
       stopNormalize();
+      stopSound();
       unSoftClip();
       stopAutosave();
       void unlistenP.then((f) => f());
@@ -266,6 +270,12 @@ function App() {
         case "B":
           e.preventDefault();
           void p.prev();
+          break;
+        case "e":
+        case "E":
+          // Next sound profile (Shift+E: previous).
+          e.preventDefault();
+          useSound.getState().cycle(e.shiftKey ? -1 : 1);
           break;
         case "v":
         case "V":

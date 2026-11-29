@@ -9,6 +9,14 @@ The project is pre-1.0 — the API and feature set are still settling.
 ## [Unreleased]
 
 ### Added (0.6)
+- **Sound profiles and effects.** Pick a sound from the pill on Now Playing (or press E):
+  Original, Slowed, Dreamcore, Distant, Sub Heavy, Warm, or your own. The Sound editor below
+  the analyzer shows the whole chain — Slowed (speed), Equalizer, Filter, Compressor,
+  Saturation, Stereo width, Delay, Reverb (room size, decay, damping, wet/dry, pre-delay,
+  width) and Output (keep loudness, trim) — with a switch and a few controls per effect and
+  more behind "More". Save, Save as New, Rename, Duplicate, Delete, Revert. Switching and
+  editing glide smoothly with no clicks; loudness stays steady; peaks never pass −1 dBFS.
+  "Original" stays bit-perfect. The Simple EQ is gone; an old one becomes a "My EQ" profile.
 - **A cleaner library.** Albums, Artists, Tracks, Folders and Playlists were reworked:
   - Artists and Playlists are cover grids (playlists show a mosaic of their albums).
   - Tracks shows artwork, artist, album and length, with sorting.
@@ -66,6 +74,11 @@ The project is pre-1.0 — the API and feature set are still settling.
 - Turning normalization on applies to the song already playing (it used to wait for the next).
 - The Now Playing signal card keeps showing SOURCE / OUTPUT while the path is re-checked
   instead of disappearing.
+- Long gapless sessions no longer keep every played song in memory, and adding decoded audio
+  can no longer stall playback.
+- Reading covers, tags and file checks no longer happens on the main thread, so a slow or
+  offline drive can't freeze the window.
+- Playlist covers use the first albums that actually have artwork.
 - Compact player: default artwork for tracks without art, and no dark square corners.
 - About: describes EKO as a macOS and Windows player and links to Better EKO on GitHub.
 

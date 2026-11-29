@@ -1,4 +1,3 @@
-import { useUiStore } from "../store/useUiStore";
 import { baseName, dirName } from "../lib/platform";
 import { Slot } from "./Slot";
 import { LocalCover } from "./LocalCover";
@@ -6,13 +5,13 @@ import { Marquee } from "./Marquee";
 import { SignalPath } from "./SignalPath";
 import { ParametricEqPanel } from "@pro";
 import { useNowPlaying } from "../hooks/useNowPlaying";
-import { useEq } from "../hooks/useEq";
 import { useTransport } from "../hooks/useTransport";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { isFileTrack, type Track } from "../types";
 import { formatTime } from "../lib/format";
 import { useScrub } from "../hooks/useScrub";
-import { AdvancedEq } from "./AdvancedEq";
+import { SoundEditor } from "../fx/SoundEditor";
+import { SoundPicker } from "../fx/SoundPicker";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useSignalPath } from "../hooks/useSignalPath";
 
@@ -38,13 +37,7 @@ function container(t: Track | null): string | null {
 const LOSSY = new Set(["MP3", "AAC", "OGG"]);
 
 export function DeckShell() {
-  const presetsOpen = useUiStore((s) => s.presetsOpen);
-  const setPresetsOpen = useUiStore((s) => s.setPresetsOpen);
   const np = useNowPlaying();
-  const eq = useEq();
-  const eqMode = usePlayerStore((s) => s.eqMode);
-  const eqEnabled = usePlayerStore((s) => s.eqEnabled);
-  const peqOn = usePlayerStore((s) => s.peq.enabled);
   const queueLen = usePlayerStore((s) => s.tracks.length);
   const index = usePlayerStore((s) => s.currentIndex);
   const { isPlaying } = useTransport();
@@ -125,6 +118,7 @@ export function DeckShell() {
                   {seal.sealLabel}
                 </span>
               )}
+              <SoundPicker />
             </div>
             {next && (
               <div className="np-next">
@@ -168,6 +162,7 @@ export function DeckShell() {
               <span className="chip">{cur.bitrate} kbps</span>
             ) : null}
             {cur && cur.duration > 0 && <span className="chip">{formatTime(cur.duration)}</span>}
+            <SoundPicker />
           </div>
           <SignalPath />
         </div>
@@ -176,101 +171,10 @@ export function DeckShell() {
       {/* Spectrum slot — the free theme's variant is the calibrated SpectrumAnalyzer */}
       <Slot slot="spectrum" />
 
-      {/* EQ — graphic/parametric mode bar (Pro) sits above the graphic faders. ParametricEqPanel
-          renders null in the free build, and eqMode stays "graphic", so the free deck is unchanged;
-          in Pro every theme gets the same graphic↔parametric EQ as Studio (feature parity). */}
+      {/* Sound: the profile and its whole chain (EQ + effects). The Pro parametric EQ bar
+          renders null in the free build. */}
       <ParametricEqPanel />
-      <div className="eq-head">
-        <span className="eq-title">EQUALIZER</span>
-        <div className="set-seg" role="radiogroup" aria-label="EQ mode">
-          {(
-            [
-              ["graphic", "Simple"],
-              ["advanced", "Advanced"],
-            ] as const
-          ).map(([m, l]) => (
-            <button
-              key={m}
-              role="radio"
-              aria-checked={eqMode === m}
-              className={`seg-btn${eqMode === m ? " on" : ""}`}
-              onClick={() => usePlayerStore.getState().setEqMode(m)}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-        {eqMode === "advanced" && (
-          <button
-            className={`eq-power${peqOn ? " on" : ""}`}
-            onClick={() => {
-              const p = usePlayerStore.getState().peq;
-              usePlayerStore.getState().setPeq({ ...p, enabled: !p.enabled });
-            }}
-          >
-            EQ {peqOn ? "ON" : "OFF"}
-          </button>
-        )}
-      </div>
-      {eqMode === "advanced" && <AdvancedEq />}
-      {eqMode === "graphic" && (
-        <div className={`deck-eq${eqEnabled ? "" : " off"}`}>
-          <div className="eq-scale" aria-hidden="true">
-            <span>+12</span>
-            <span>0</span>
-            <span>−12</span>
-          </div>
-          {/* EQ slot — Porcelain faders / Studio knobs */}
-          <Slot slot="eq" />
-          <div className="eq-side" style={{ position: "relative" }}>
-            <button
-              className={`eq-power${eqEnabled ? " on" : ""}`}
-              onClick={() => usePlayerStore.getState().setEqEnabled(!eqEnabled)}
-              aria-pressed={eqEnabled}
-              title={eqEnabled ? "EQ on — click to bypass" : "EQ bypassed — click to enable"}
-            >
-              EQ {eqEnabled ? "ON" : "OFF"}
-            </button>
-            <div
-              className="pillbtn"
-              onClick={() => setPresetsOpen(!presetsOpen)}
-              role="button"
-              tabIndex={0}
-              aria-label={`EQ preset: ${eq.presetName ?? "Custom"}`}
-              aria-expanded={presetsOpen}
-              aria-haspopup="listbox"
-              onKeyDown={(e) =>
-                e.key === "Enter" || e.key === " " ? setPresetsOpen(!presetsOpen) : undefined
-              }
-            >
-              {(eq.presetName ?? "CUSTOM").toUpperCase()} ▾
-            </div>
-            <div className="tag">
-              PREAMP {eq.preamp > 0 ? "+" : ""}
-              {eq.preamp.toFixed(0)} dB
-            </div>
-            {presetsOpen && (
-              <>
-                <div className="backdrop" onClick={() => setPresetsOpen(false)} />
-                <div className="menu" style={{ right: 0, bottom: 44 }}>
-                  {eq.presets.map((p) => (
-                    <div
-                      key={p.name}
-                      className={`mi${p.name === eq.presetName ? " on" : ""}`}
-                      onClick={() => {
-                        eq.applyPreset(p);
-                        setPresetsOpen(false);
-                      }}
-                    >
-                      {p.name}
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      <SoundEditor />
     </div>
   );
 }

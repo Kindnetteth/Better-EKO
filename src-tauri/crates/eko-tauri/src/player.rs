@@ -37,7 +37,6 @@ impl SourceResolver for AppResolver {
                 let client = self.app.state::<SubsonicClient>().current()?;
                 stream_source(client.config(), id, server)
             }
-
         }
     }
 }

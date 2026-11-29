@@ -1,9 +1,9 @@
 #[cfg(target_os = "macos")]
 mod broadcast;
 mod commands;
+mod import;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod media;
-mod import;
 mod player;
 mod stream;
 mod viz;
@@ -698,12 +698,17 @@ struct OpenBatch {
 
 /// Which of `paths` currently exist as files. Used to mark history / library entries whose
 /// file was moved or deleted. Read-only: never touches the files themselves.
+/// Async (on a blocking thread) so a slow network or cloud path can't freeze the window.
 #[tauri::command]
-fn paths_exist(paths: Vec<String>) -> Vec<bool> {
-    paths
-        .iter()
-        .map(|p| std::path::Path::new(p).is_file())
-        .collect()
+async fn paths_exist(paths: Vec<String>) -> Vec<bool> {
+    tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .iter()
+            .map(|p| std::path::Path::new(p).is_file())
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

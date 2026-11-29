@@ -257,6 +257,9 @@ interface PlayerState {
    *  Decided by Rust and dead-banded there — NOT the raw dB sent to the engine, which can
    *  be a negligible non-zero value that must still read as bit-perfect. */
   rgAppliedDb: number | null;
+  /** Effects / speed from the sound profile are audible (set by `fx/useSound`). */
+  fxAudible: boolean;
+  setFxAudible: (on: boolean) => void;
 
   // Resume
   pendingResumeSec: number | null; // restored position to seek to on the next play
@@ -440,6 +443,7 @@ function sealInputs(): SealInput {
     },
     volume: effectiveVolume(s),
     replaygainDb: s.rgAppliedDb,
+    effects: s.fxAudible,
     replaygainMode: s.replayGainMode,
   };
 }
@@ -654,6 +658,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   shuffle: false,
   replayGainMode: "off",
   rgAppliedDb: null,
+  fxAudible: false,
+  setFxAudible: (on) => {
+    if (get().fxAudible === on) return;
+    set({ fxAudible: on });
+    refreshSignalPath();
+  },
   pendingResumeSec: null,
   scrobbleEnabled: true,
   playError: null,
