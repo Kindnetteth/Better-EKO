@@ -21,12 +21,6 @@ import {
 
 type Step = "pick" | "choose" | "working" | "done";
 
-const uniqueName = (name: string) => {
-  const taken = new Set(useLocalPlaylists.getState().playlists.map((p) => p.name));
-  if (!taken.has(name)) return name;
-  for (let i = 2; ; i++) if (!taken.has(`${name} (${i})`)) return `${name} (${i})`;
-};
-
 export function ImportWizard() {
   const open = useImport((s) => s.open);
   const hide = useImport((s) => s.hide);
@@ -98,7 +92,13 @@ export function ImportWizard() {
     const chosen = lists.filter((_, i) => picked.has(i));
     const res = await resolvePlaylists(chosen, setNote);
     const lp = useLocalPlaylists.getState();
-    for (const r of res) if (r.tracks.length) lp.create(uniqueName(r.name), r.tracks);
+    for (const r of res) {
+      if (!r.tracks.length) continue;
+      // Importing the same playlist again updates it instead of making a copy.
+      const same = lp.playlists.find((p) => p.name === r.name);
+      if (same) lp.setTracks(same.id, r.tracks);
+      else lp.create(r.name, r.tracks);
+    }
     setResults(res);
     setStep("done");
   };
@@ -221,8 +221,15 @@ export function ImportWizard() {
           {step === "done" && (
             <>
               <p className="set-note">
-                Imported {results.filter((r) => r.tracks.length).length} playlist
-                {results.length === 1 ? "" : "s"}.
+                {(() => {
+                  const made = results.filter((r) => r.tracks.length).length;
+                  const skipped = results.length - made;
+                  return `${made ? `Imported ${made} playlist${made === 1 ? "" : "s"}` : "Nothing was imported"}${
+                    skipped
+                      ? `. ${skipped} had no songs EKO could find, so ${skipped === 1 ? "it was" : "they were"} skipped`
+                      : ""
+                  }. You'll find them under Playlists.`;
+                })()}
               </p>
               <div className="imp-lists">
                 {results.map((r, i) => (
@@ -230,8 +237,13 @@ export function ImportWizard() {
                     <div className="imp-list">
                       <span className="imp-list__name">{r.name}</span>
                       <span className="imp-list__count">
-                        {r.tracks.length} song{r.tracks.length === 1 ? "" : "s"}
+                        {r.tracks.length
+                          ? `${r.tracks.length} song${r.tracks.length === 1 ? "" : "s"}`
+                          : "Not imported"}
                         {r.fromDrive ? ` · ${r.fromDrive} from Google Drive` : ""}
+                        {r.waitingForDrive
+                          ? ` · ${r.waitingForDrive} play once Google Drive is connected`
+                          : ""}
                         {r.missing.length ? (
                           <button
                             className="imp-missing"

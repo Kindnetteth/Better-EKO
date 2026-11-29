@@ -156,7 +156,9 @@ export function LibraryView() {
 
   // ---- empty states ----
   if (source === "server" && !connected) return <ServerEmptyState />;
-  if (source === "local" && !localRoot) {
+  // No music folder yet: albums/artists/tracks/folders have nothing to show, but playlists
+  // (imported ones, Google Drive songs) and an open playlist still do.
+  if (source === "local" && !localRoot && section !== "playlists" && !detail) {
     return (
       <div className="empty-state">
         <div className="es-icon">

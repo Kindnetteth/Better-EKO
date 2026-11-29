@@ -63,6 +63,8 @@ pub struct DriveFile {
 pub struct Drive {
     tokens: Mutex<HashMap<String, (String, Instant)>>,
     downloading: Mutex<HashSet<String>>,
+    /// Which account can read a file, for songs imported without one (see `token_for_file`).
+    file_accounts: Mutex<HashMap<String, String>>,
 }
 
 fn http() -> reqwest::blocking::Client {
@@ -492,6 +494,30 @@ pub fn walk(app: &AppHandle, email: &str, folder: &str) -> Result<Vec<DriveFile>
     }
     out.truncate(WALK_LIMIT);
     Ok(out)
+}
+
+/// A token that can read Drive file `id`. Songs imported before Drive was connected carry
+/// no account (`account` is empty): the first connected account that can see the file is
+/// used, and remembered.
+pub fn token_for_file(app: &AppHandle, account: &str, id: &str) -> Option<String> {
+    if !account.is_empty() {
+        return access_token(app, account).ok();
+    }
+    let drive = app.state::<Drive>();
+    let known = drive.file_accounts.lock().unwrap().get(id).cloned();
+    if let Some(email) = known {
+        return access_token(app, &email).ok();
+    }
+    let email = accounts(app)
+        .into_iter()
+        .find(|a| get_file(app, &a.email, id).is_some())?
+        .email;
+    drive
+        .file_accounts
+        .lock()
+        .unwrap()
+        .insert(id.to_string(), email.clone());
+    access_token(app, &email).ok()
 }
 
 /// Look a file up by id with `email`'s access; `None` when that account can't see it.

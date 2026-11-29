@@ -44,6 +44,8 @@ interface LocalPlaylistState {
   rename: (id: string, name: string) => void;
   remove: (id: string) => void;
   addTracks: (id: string, tracks: Track[]) => void;
+  /** Replace a playlist's songs (re-importing the same playlist). */
+  setTracks: (id: string, tracks: Track[]) => void;
   removeAt: (id: string, index: number) => void;
   move: (id: string, from: number, to: number) => void;
 }
@@ -75,6 +77,7 @@ export const useLocalPlaylists = create<LocalPlaylistState>((set, get) => {
       if (v) update(id, (p) => ({ ...p, name: v }));
     },
     remove: (id) => commit(get().playlists.filter((p) => p.id !== id)),
+    setTracks: (id, tracks) => update(id, (p) => ({ ...p, tracks: tracks.map(strip) })),
     addTracks: (id, tracks) =>
       update(id, (p) => ({ ...p, tracks: [...p.tracks, ...tracks.map(strip)] })),
     removeAt: (id, index) =>

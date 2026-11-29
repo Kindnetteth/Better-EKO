@@ -30,6 +30,8 @@ export interface Resolved {
   name: string;
   tracks: Track[];
   fromDrive: number;
+  /** Google Drive songs kept in the playlist; they play once Drive is connected. */
+  waitingForDrive: number;
   missing: ImportItem[];
 }
 
@@ -120,13 +122,30 @@ export async function resolvePlaylists(
     closest(byName.get(norm(it.path ? fileStem(it.path) : it.title)), it.duration) ??
     closest(byName.get(norm(it.title)), it.duration);
 
+  const driveConnected = useDrive.getState().accounts.length > 0;
   return playlists.map((p) => {
     const tracks: Track[] = [];
     const missing: ImportItem[] = [];
     let fromDrive = 0;
+    let waitingForDrive = 0;
     for (const it of p.items) {
       const d = it.driveId ? drive.get(it.driveId) : undefined;
-      if (d) {
+      if (!d && it.driveId && !driveConnected && !(it.path && exists.has(it.path))) {
+        // Drive isn't connected yet: keep the song. Which account can read it is worked
+        // out when it plays (an empty account), so it just starts working once connected.
+        const name = it.title || it.driveId;
+        tracks.push({
+          ...driveTrack(
+            { id: it.driveId, name, mimeType: "", size: null, isFolder: false, modified: null },
+            "",
+          ),
+          title: it.title || name,
+          artist: it.artist || null,
+          album: it.album || null,
+          duration: it.duration || 0,
+        });
+        waitingForDrive++;
+      } else if (d) {
         const t = driveTrack(d.file, d.account);
         tracks.push({
           ...t,
@@ -144,6 +163,6 @@ export async function resolvePlaylists(
         else missing.push(it);
       }
     }
-    return { name: p.name, tracks, fromDrive, missing };
+    return { name: p.name, tracks, fromDrive, waitingForDrive, missing };
   });
 }
