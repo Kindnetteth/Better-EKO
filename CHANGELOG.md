@@ -8,7 +8,9 @@ The project is pre-1.0 — the API and feature set are still settling.
 
 ## [Unreleased]
 
-### Added (0.6)
+## [0.6.0] - 2026-11-29
+
+### Added
 - **Export a song with its sound.** Sound ⋯ ▸ Export Song with This Sound… (or Export song… in
   the sound picker): tick MP3 (320 kbps), WAV (24-bit) or both, and it's saved to Downloads
   with the song's tags and artwork, titled "Song (Slowed)". It renders in the background in a
@@ -41,6 +43,11 @@ The project is pre-1.0 — the API and feature set are still settling.
 - **Visualizer modes:** F full screen, P pop out into its own window, B background (behind all
   your windows, like a live wallpaper, at reduced cost), M cycles them. Favourite moved to S.
   The controls now hide properly on Windows.
+
+### Removed
+- Google Drive (added briefly during 0.6 development).
+
+## [0.5.2 – 0.5.5] - 2026-11-28
 
 ### Added
 - **MilkDrop visualizer** (Butterchurn, with the base and Extra preset packs), fed straight from
