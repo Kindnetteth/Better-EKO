@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDrive, driveTrack, type DriveFile } from "../gdrive/useDrive";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useUiStore } from "../store/useUiStore";
-import { useSettingsStore } from "../store/useSettingsStore";
+import { DriveSetup } from "../gdrive/DriveSetup";
 import { useLocalPlaylists } from "../local/useLocalPlaylists";
 import { useContextMenu, type MenuItem } from "./ContextMenu";
 import type { Track } from "../types";
@@ -41,30 +41,28 @@ function DriveIcon() {
 function Connect() {
   const { configured, connecting, error, connect } = useDrive();
   return (
-    <div className="empty-state">
+    <div className="empty-state drive-connect">
       <div className="es-icon">
         <DriveIcon />
       </div>
       <div className="es-title">Play music from Google Drive</div>
       <div className="es-sub">
-        Connect your Google account to browse and play the music in your Drive, add it to playlists,
-        and download songs for offline listening. EKO only asks to read your files.
+        Browse and play the music in your Drive, add it to playlists, and download songs for offline
+        listening. EKO only asks to read your files.
       </div>
       {configured ? (
-        <div className="es-actions">
-          <button className="btn" disabled={connecting} onClick={() => void connect()}>
-            {connecting ? "Waiting for Google…" : "Connect Google Drive"}
-          </button>
-        </div>
+        <>
+          <div className="es-actions">
+            <button className="btn" disabled={connecting} onClick={() => void connect()}>
+              {connecting ? "Waiting for Google…" : "Connect Google Drive"}
+            </button>
+          </div>
+          {connecting && (
+            <div className="es-sub">Finish signing in in your browser, then come back here.</div>
+          )}
+        </>
       ) : (
-        <div className="es-actions">
-          <button className="btn" onClick={() => useSettingsStore.getState().openSettings("drive")}>
-            Set up Google Drive
-          </button>
-        </div>
-      )}
-      {connecting && (
-        <div className="es-sub">Finish signing in in your browser, then come back here.</div>
+        <DriveSetup />
       )}
       {error && <div className="es-sub drive-error">{error}</div>}
     </div>

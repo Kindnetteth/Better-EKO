@@ -12,7 +12,7 @@ The project is pre-1.0 — the API and feature set are still settling.
 - **Google Drive.** Connect one or more Google accounts (Settings ▸ Google Drive or the
   sidebar), browse My Drive and Shared with me, play songs and folders, add them to
   playlists, and download songs or whole folders for offline play. EKO only asks to read
-  your files. Uses a built-in Google key, or your own (Settings ▸ Google Drive).
+  your files. A one-time guided setup gives you your own free Google key.
 - **Import playlists** from Evermusic (including songs in your Google Drive), Apple Music /
   iTunes, MusicBee, or .m3u / .pls / .xspf files: File ▸ Import Playlists… (Windows: ⋯ menu,
   or Settings ▸ Library). Songs are matched to your Drive, your files, or your library, and

@@ -943,6 +943,7 @@ pub fn run() {
             commands::loudness::loudness_get,
             gdrive::gdrive_status,
             gdrive::gdrive_set_client,
+            gdrive::gdrive_use_key_file,
             gdrive::gdrive_add_account,
             gdrive::gdrive_remove_account,
             gdrive::gdrive_list,

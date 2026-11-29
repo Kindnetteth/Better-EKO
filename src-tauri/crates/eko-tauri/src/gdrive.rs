@@ -669,6 +669,35 @@ pub fn gdrive_set_client(app: AppHandle, id: String, secret: String) -> Result<(
     Ok(())
 }
 
+/// Use the key file Google offers to download after creating a "Desktop app" OAuth client
+/// (`client_secret_….json`). Returns the client id.
+#[tauri::command]
+pub fn gdrive_use_key_file(app: AppHandle, path: String) -> Result<String, String> {
+    let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let (id, secret) = parse_key_file(&raw)?;
+    gdrive_set_client(app, id.clone(), secret)?;
+    Ok(id)
+}
+
+fn parse_key_file(raw: &str) -> Result<(String, String), String> {
+    let v: serde_json::Value = serde_json::from_str(raw)
+        .map_err(|_| "That isn't a Google key file. Pick the .json file Google downloaded.")?;
+    let c = v
+        .get("installed")
+        .or_else(|| v.get("web"))
+        .ok_or("That file isn't an OAuth client key. Create one of type “Desktop app”.")?;
+    let id = c
+        .get("client_id")
+        .and_then(|x| x.as_str())
+        .filter(|x| !x.is_empty())
+        .ok_or("The key file has no client id.")?;
+    let secret = c
+        .get("client_secret")
+        .and_then(|x| x.as_str())
+        .unwrap_or("");
+    Ok((id.to_string(), secret.to_string()))
+}
+
 #[tauri::command]
 pub async fn gdrive_add_account(app: AppHandle) -> Result<Account, String> {
     tauri::async_runtime::spawn_blocking(move || sign_in(&app))
@@ -862,6 +891,17 @@ mod tests {
         };
         let e = sc.into_entry().unwrap();
         assert_eq!((e.id.as_str(), e.is_folder), ("real", true));
+    }
+
+    #[test]
+    fn key_files_from_google_are_read() {
+        let raw = r#"{"installed":{"client_id":"123-abc.apps.googleusercontent.com","project_id":"eko","client_secret":"GOCSPX-x","redirect_uris":["http://localhost"]}}"#;
+        assert_eq!(
+            parse_key_file(raw).unwrap(),
+            ("123-abc.apps.googleusercontent.com".into(), "GOCSPX-x".into())
+        );
+        assert!(parse_key_file("{}").is_err());
+        assert!(parse_key_file("not json").is_err());
     }
 
     #[test]

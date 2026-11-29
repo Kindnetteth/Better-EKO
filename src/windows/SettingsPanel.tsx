@@ -13,6 +13,7 @@ import { useSignalPath } from "../hooks/useSignalPath";
 import { UpdatePanel } from "../player/UpdatePanel";
 import { UPDATER_ENABLED } from "../store/useUpdaterStore";
 import { useDrive } from "../gdrive/useDrive";
+import { DriveSetup } from "../gdrive/DriveSetup";
 import { useImport } from "../import/useImport";
 
 const TABS: { id: SettingsTab; label: string }[] = [
@@ -856,15 +857,11 @@ function ServerForm({ onDone, canCancel }: { onDone: () => void; canCancel: bool
 
 function DriveTab() {
   const d = useDrive();
-  const [id, setId] = useState(d.customId);
-  const [secret, setSecret] = useState("");
   const [showKey, setShowKey] = useState(false);
-  const [saved, setSaved] = useState(false);
   useEffect(() => {
     void useDrive.getState().refresh();
     void useDrive.getState().refreshCache();
   }, []);
-  useEffect(() => setId(d.customId), [d.customId]);
   const mb = d.cacheBytes / 1e6;
   return (
     <>
@@ -900,9 +897,7 @@ function DriveTab() {
         )}
         {d.error && <p className="set-note drive-error">{d.error}</p>}
         {!d.configured && (
-          <p className="set-note">
-            This build has no Google key yet. Add your own below (free, about 5 minutes).
-          </p>
+          <p className="set-note">Set up your Google key below first (one time, free).</p>
         )}
       </Section>
       <Section title="Offline downloads">
@@ -922,67 +917,18 @@ function DriveTab() {
           </button>
         </Row>
       </Section>
-      <Section title="Your own Google key (optional)">
-        <p className="set-note">
-          EKO signs in to Google with a shared key. If it ever stops working, or you'd like your
-          own, create a free one: in the Google Cloud Console make a project, enable the Google
-          Drive API, set up the OAuth consent screen, then create an OAuth client of type “Desktop
-          app” and paste its ID and secret here.
-        </p>
-        {showKey || d.custom ? (
-          <form
-            className="set-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void d.setClient(id, secret).then(() => {
-                setSecret("");
-                setSaved(true);
-                setTimeout(() => setSaved(false), 2000);
-              });
-            }}
+      <Section title="Google key">
+        {d.configured && !showKey ? (
+          <Row
+            label="Set up"
+            hint="Your own Google key, used only by you. Change it if you made a new one."
           >
-            <label>
-              Client ID
-              <input
-                className="set-input"
-                value={id}
-                onChange={(e) => setId(e.target.value)}
-                placeholder="1234-abc.apps.googleusercontent.com"
-                spellCheck={false}
-              />
-            </label>
-            <label>
-              Client secret
-              <input
-                className="set-input"
-                type="password"
-                value={secret}
-                onChange={(e) => setSecret(e.target.value)}
-                placeholder={d.custom ? "Saved (type to replace)" : "GOCSPX-…"}
-                spellCheck={false}
-              />
-            </label>
-            <div className="set-actions">
-              <button className="btn" type="submit">
-                {saved ? "Saved" : "Save key"}
-              </button>
-              {d.custom && (
-                <button
-                  className="btn ghost"
-                  type="button"
-                  onClick={() => void d.setClient("", "").then(() => setId(""))}
-                >
-                  Use the built-in key
-                </button>
-              )}
-            </div>
-          </form>
-        ) : (
-          <div className="set-actions">
             <button className="btn ghost" onClick={() => setShowKey(true)}>
-              Use my own key
+              Change key
             </button>
-          </div>
+          </Row>
+        ) : (
+          <DriveSetup compact={d.configured} />
         )}
       </Section>
     </>
