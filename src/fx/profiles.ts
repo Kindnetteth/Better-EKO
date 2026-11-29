@@ -123,9 +123,10 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
     group: "Vibes",
     blurb: "Warm cassette / reel-to-reel character",
     eq: eq(
-      band("bell", 70, 2.5, 1.1),
+      band("bell", 65, 2.5, 1.1),
       band("bell", 200, 1, 0.8),
-      band("highShelf", 11000, -4, 0.6),
+      band("highShelf", 10000, -5, 0.6),
+      cut("highCut", 16000, 12),
     ),
     fx: fx((f) => {
       f.saturation = { ...f.saturation, enabled: true, drive: 8, tone: 0.3, mix: 0.75 };
@@ -143,15 +144,25 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
 
   // ── Places ──
   {
-    // Through a wall: drywall and doors block the highs steeply but let the bass through
-    // (you hear the kick and the bassline, not the cymbals). The music lives in the other
-    // room's reverb, collapsed to near-mono by the wall, and it's quieter.
+    // Through a wall, following measured transmission loss of a stud-and-drywall partition:
+    // the wall's mass blocks ~6 dB more per octave above ~150 Hz, but the double-wall
+    // resonance lets the 60–80 Hz bass through, the board's coincidence dip near 2.5 kHz
+    // leaks a little top back, and the door gap keeps a faint high floor (−20 to −30 dB) —
+    // you still catch the hats and vocals, dulled. It's quieter, and the room you're in
+    // adds its own short, dark reflections.
     id: "next-room",
     name: "Next Room",
     builtIn: true,
     group: "Places",
     blurb: "Playing on the other side of the wall",
-    eq: eq(cut("highCut", 420, 24), band("bell", 90, 3, 0.9), cut("lowCut", 32, 24)),
+    eq: eq(
+      cut("lowCut", 30, 24),
+      band("bell", 70, 4, 1.2),
+      band("highShelf", 200, -14, 0.6),
+      band("highShelf", 900, -10, 0.6),
+      band("bell", 2500, 5, 1.4),
+      band("highShelf", 6000, -6, 0.6),
+    ),
     fx: fx((f) => {
       f.reverb = {
         ...f.reverb,
@@ -168,21 +179,22 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
     }),
   },
   {
-    // A car cabin: the small sealed space adds big low-end "cabin gain", door panels add a
-    // low-mid boom, seats and the headliner soak up the top, the reflections arrive within a
-    // few milliseconds, and door speakers distort a little when pushed.
+    // A car cabin: below its transfer frequency (~80 Hz in a sedan) the sealed cabin adds
+    // ~12 dB/octave of "cabin gain" (+9 dB by 40 Hz); door cavities dip the low mids, the
+    // windscreen lifts the upper mids, off-axis tweeters and the headliner soften the top,
+    // reflections arrive within 1–3 ms, and door speakers distort a little when pushed.
     id: "car",
     name: "In the Car",
     builtIn: true,
     group: "Places",
     blurb: "Car stereo, windows up",
     eq: eq(
-      cut("lowCut", 28, 24),
-      band("lowShelf", 70, 7, 0.7),
-      band("bell", 160, 2.5, 1.2),
-      band("bell", 450, -2.5, 1),
-      band("bell", 2500, 1.5, 1),
-      band("highShelf", 9000, -4, 0.7),
+      cut("lowCut", 25, 24),
+      band("lowShelf", 80, 10, 0.9),
+      band("bell", 250, -3, 1),
+      band("bell", 1500, -1.5, 1),
+      band("bell", 3000, 2, 1.2),
+      band("highShelf", 8000, -4, 0.7),
     ),
     fx: fx((f) => {
       f.compressor = { ...f.compressor, enabled: true, amount: 0.25, ratio: 2.5 };
@@ -201,9 +213,9 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
     }),
   },
   {
-    // Out in the crowd at an open-air festival: a big, hard-compressed PA with heavy subs and
-    // a pushed upper-mid "presence", the air soaking up the treble over ~40 m, a slap-back
-    // off the stage and structures, and a short, wide open-air tail.
+    // ~40 m from an open-air PA: a sub-heavy, hard-compressed rig with an upper-mid push;
+    // air absorption (ISO 9613-1, 20 °C / 50 % RH: ~0.1 dB/m at 8 kHz) takes −4 dB at 8 kHz
+    // and −9 dB at 16 kHz; a slap-back off the stage roof; no room, so only a faint tail.
     id: "festival",
     name: "Festival",
     builtIn: true,
@@ -211,10 +223,11 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
     blurb: "Out in the crowd at an open-air stage",
     eq: eq(
       cut("lowCut", 30, 24),
-      band("lowShelf", 110, 6, 0.7),
-      band("bell", 250, -2, 1),
-      band("bell", 2800, 2, 0.8),
-      band("highShelf", 6000, -6, 0.6),
+      band("lowShelf", 100, 8, 0.8),
+      band("bell", 300, -2.5, 1),
+      band("bell", 2800, 2, 0.9),
+      band("highShelf", 7000, -5, 0.7),
+      band("highShelf", 13000, -6, 0.7),
     ),
     fx: fx((f) => {
       f.compressor = {
@@ -232,9 +245,9 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
         ...f.reverb,
         enabled: true,
         size: 0.9,
-        decay: 1.6,
+        decay: 1.4,
         damping: 0.75,
-        mix: 0.2,
+        mix: 0.12,
         preDelayMs: 70,
       };
     }),
@@ -262,7 +275,7 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
         ...f.reverb,
         enabled: true,
         size: 0.5,
-        decay: 1.2,
+        decay: 0.8,
         damping: 0.6,
         mix: 0.14,
         preDelayMs: 15,
@@ -270,23 +283,24 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
     }),
   },
   {
-    // A seat mid-hall in a concert hall: a long (~2.3 s), even, wide reverb with a clear
-    // pre-delay, the hall's warmth, and the air dulling the very top.
+    // A seat mid-hall in a great shoebox hall (Musikverein / Boston class): ~2.0 s midband
+    // reverb, a bass ratio over 1.1 (warmth), the top decaying faster, an initial time gap
+    // around 20–25 ms, and you sit near the critical distance — about as much hall as stage.
     id: "concert-hall",
     name: "Concert Hall",
     builtIn: true,
     group: "Places",
     blurb: "A good seat in a big hall",
-    eq: eq(band("bell", 250, 1, 0.7), band("highShelf", 7000, -2.5, 0.7)),
+    eq: eq(band("lowShelf", 200, 1.5, 0.7), band("highShelf", 7000, -2.5, 0.7)),
     fx: fx((f) => {
       f.reverb = {
         ...f.reverb,
         enabled: true,
         size: 0.95,
-        decay: 2.3,
-        damping: 0.5,
-        mix: 0.32,
-        preDelayMs: 28,
+        decay: 2,
+        damping: 0.45,
+        mix: 0.4,
+        preDelayMs: 22,
         width: 1,
       };
     }),
@@ -314,14 +328,19 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
     }),
   },
   {
-    // Underwater: water carries little above a few hundred hertz to your ears, so only a
-    // dark, muffled body remains, smeared by a dense, fully damped wash.
+    // Under the surface: the air–water boundary and your water-filled ear canal pass the low
+    // end but take ~6 dB more per octave above ~300 Hz, settling to a faint, bone-conducted
+    // top ~30 dB down — muffled, not silent — smeared by a dense, fully damped wash.
     id: "underwater",
     name: "Underwater",
     builtIn: true,
     group: "Places",
     blurb: "Heard from under the surface",
-    eq: eq(cut("highCut", 380, 48), band("bell", 120, 3, 0.9)),
+    eq: eq(
+      band("bell", 150, 3, 0.9),
+      band("highShelf", 350, -18, 0.6),
+      band("highShelf", 1800, -12, 0.6),
+    ),
     fx: fx((f) => {
       f.reverb = {
         ...f.reverb,
@@ -347,7 +366,7 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
     builtIn: true,
     group: "Devices",
     blurb: "Down a phone line",
-    eq: eq(cut("lowCut", 300, 48), cut("highCut", 3400, 48), band("bell", 1500, 2, 0.8)),
+    eq: eq(cut("lowCut", 300, 24), cut("highCut", 3400, 48), band("bell", 1800, 2, 0.8)),
     fx: fx((f) => {
       f.width = { ...f.width, enabled: true, width: 0 };
       f.compressor = {
@@ -362,18 +381,20 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
     }),
   },
   {
-    // An old AM radio: about 150 Hz – 4.5 kHz, mono, a boxy cabinet resonance, tube
-    // saturation, broadcast compression and a tiny cabinet ring.
+    // A mass-market AM set: the IF transformers pass about ±3 kHz, so the audio is flat to
+    // ~2.5 kHz and gone by 5 kHz; a small speaker in a wooden cabinet gives up the bass below
+    // ~130 Hz with a boxy boom around 220 Hz; mono, tube saturation, broadcast compression.
     id: "old-radio",
     name: "Old Radio",
     builtIn: true,
     group: "Devices",
     blurb: "An AM set from the 1940s",
     eq: eq(
-      cut("lowCut", 150, 24),
-      cut("highCut", 4500, 48),
-      band("bell", 1000, 3, 0.9),
-      band("bell", 400, 2, 1),
+      cut("lowCut", 130, 12),
+      band("bell", 220, 3.5, 1.4),
+      band("bell", 1000, 2, 0.9),
+      cut("highCut", 3000, 24),
+      cut("highCut", 4200, 12),
     ),
     fx: fx((f) => {
       f.width = { ...f.width, enabled: true, width: 0 };
@@ -392,18 +413,19 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
     }),
   },
   {
-    // A phone's own speaker: a tiny driver with no bass below ~450 Hz, a strong resonance
-    // around 2.8 kHz, near-mono, and the phone's limiter working hard.
+    // A phone's own speaker: a micro-driver resonating near 1 kHz, its output falling fast
+    // below (an excursion-protecting high-pass at ~550 Hz), a bright 3 kHz port/grille peak,
+    // near-mono, and the phone's limiter working hard.
     id: "phone-speaker",
     name: "Phone Speaker",
     builtIn: true,
     group: "Devices",
     blurb: "Playing out of a phone",
     eq: eq(
-      cut("lowCut", 450, 24),
-      band("bell", 2800, 5, 1),
-      band("bell", 1000, -1, 1),
-      cut("highCut", 11000, 12),
+      cut("lowCut", 550, 24),
+      band("bell", 950, 3, 1.4),
+      band("bell", 3200, 4, 1.2),
+      cut("highCut", 15000, 12),
     ),
     fx: fx((f) => {
       f.width = { ...f.width, enabled: true, width: 0.15 };

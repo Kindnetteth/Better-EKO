@@ -12,7 +12,7 @@ The project is pre-1.0 — the API and feature set are still settling.
 - **Sound profiles and effects.** Pick a sound from the pill on Now Playing (or press E):
   Original; Vibes (Slowed, Dreamcore, Sub Heavy, Tape); Places (Next Room, In the Car,
   Festival, Club, Concert Hall, Bathroom, Underwater); Devices (Phone Call, Old Radio, Phone
-  Speaker); or your own. Each one models the real thing — the wall that blocks the highs next
+  Speaker); or your own. Each one models the real thing — the measured transmission loss of a wall next
   door, cabin gain in a car, air absorption and slap-back at a festival, the 300 Hz – 3.4 kHz
   telephone band — and tests pin those traits. The Sound editor below
   the analyzer shows the whole chain — Slowed (speed), Equalizer, Filter, Compressor,

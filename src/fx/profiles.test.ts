@@ -36,11 +36,20 @@ describe("every built-in profile", () => {
 });
 
 describe("Places", () => {
-  it("Next Room: the wall blocks the highs steeply but lets the bass through", () => {
+  it("Next Room: follows a drywall partition's measured transmission loss", () => {
     const p = get("next-room");
-    expect(at(p, 90)).toBeGreaterThan(0); // the kick and bassline carry
-    expect(at(p, 1000)).toBeLessThan(-10);
-    expect(at(p, 4000)).toBeLessThan(-30); // no cymbals, no air
+    expect(at(p, 60)).toBeGreaterThan(0); // the kick and bassline carry
+    // Mass law: roughly 6 dB more loss per octave through the mids…
+    expect(at(p, 250)).toBeLessThan(-6);
+    expect(at(p, 500)).toBeLessThan(at(p, 250) - 3);
+    expect(at(p, 1000)).toBeLessThan(at(p, 500) - 3);
+    // …the coincidence dip near 2.5 kHz leaks a little top back…
+    expect(at(p, 2500)).toBeGreaterThan(at(p, 1500));
+    // …and the highs are faint, not gone (door gaps, flanking).
+    for (const hz of [4000, 8000, 12000]) {
+      expect(at(p, hz)).toBeLessThan(-20);
+      expect(at(p, hz)).toBeGreaterThan(-35);
+    }
     expect(p.fx.width.enabled && p.fx.width.width).toBeLessThanOrEqual(0.3); // near-mono
     expect(p.fx.reverb.enabled).toBe(true);
     expect(p.fx.reverb.damping).toBeGreaterThan(0.7); // a dark, muffled room
@@ -49,8 +58,11 @@ describe("Places", () => {
 
   it("In the Car: cabin gain lifts the lows, the cabin soaks the highs, tiny reflections", () => {
     const p = get("car");
-    expect(at(p, 50)).toBeGreaterThan(5);
-    expect(at(p, 160)).toBeGreaterThan(at(p, 450));
+    // ~12 dB/octave of cabin gain below the ~80 Hz transfer frequency.
+    expect(at(p, 40)).toBeGreaterThan(8);
+    expect(at(p, 40) - at(p, 80)).toBeGreaterThan(4);
+    expect(Math.abs(at(p, 150))).toBeLessThan(1.5);
+    expect(at(p, 250)).toBeLessThan(-1.5);
     expect(at(p, 12000)).toBeLessThan(-2);
     expect(p.fx.reverb.preDelayMs).toBeLessThanOrEqual(5);
     expect(p.fx.reverb.decay).toBeLessThan(0.5);
@@ -60,7 +72,10 @@ describe("Places", () => {
     const p = get("festival");
     expect(at(p, 60)).toBeGreaterThan(4);
     expect(at(p, 2800)).toBeGreaterThan(0);
-    expect(at(p, 12000)).toBeLessThan(-4);
+    // ISO 9613-1 air absorption over ~40 m: ~−4 dB at 8 kHz, worse higher up.
+    expect(at(p, 8000)).toBeLessThan(-2.5);
+    expect(at(p, 8000)).toBeGreaterThan(-6);
+    expect(at(p, 16000)).toBeLessThan(-7);
     expect(p.fx.delay.enabled).toBe(true);
     expect(p.fx.delay.timeMs).toBeGreaterThanOrEqual(80);
     expect(p.fx.compressor.ratio).toBeGreaterThanOrEqual(4);
@@ -77,9 +92,10 @@ describe("Places", () => {
   it("Concert Hall: a long, wide hall tail with a clear pre-delay", () => {
     const r = get("concert-hall").fx.reverb;
     expect(r.decay).toBeGreaterThanOrEqual(1.8);
-    expect(r.decay).toBeLessThanOrEqual(2.8);
+    expect(r.decay).toBeLessThanOrEqual(2.2);
     expect(r.size).toBeGreaterThan(0.8);
-    expect(r.preDelayMs).toBeGreaterThanOrEqual(20);
+    expect(r.preDelayMs).toBeGreaterThanOrEqual(15);
+    expect(r.preDelayMs).toBeLessThanOrEqual(30);
     expect(r.width).toBe(1);
   });
 
@@ -91,10 +107,12 @@ describe("Places", () => {
     expect(at(p, 8000)).toBeGreaterThan(0);
   });
 
-  it("Underwater: almost nothing above a few hundred hertz", () => {
+  it("Underwater: the lows pass, the rest is muffled to a faint top", () => {
     const p = get("underwater");
     expect(at(p, 120)).toBeGreaterThan(0);
-    expect(at(p, 1500)).toBeLessThan(-40);
+    expect(at(p, 1000)).toBeLessThan(-15);
+    expect(at(p, 8000)).toBeLessThan(-25);
+    expect(at(p, 8000)).toBeGreaterThan(-35);
     expect(p.fx.reverb.damping).toBe(1);
   });
 });
@@ -109,10 +127,13 @@ describe("Devices", () => {
     expect(p.fx.compressor.enabled).toBe(true);
   });
 
-  it("Old Radio: about 150 Hz – 4.5 kHz, mono, saturated", () => {
+  it("Old Radio: an AM set's ±3 kHz audio, a small boxy cabinet, mono, saturated", () => {
     const p = get("old-radio");
     expect(at(p, 1000)).toBeGreaterThan(0);
-    expect(at(p, 60)).toBeLessThan(-12);
+    expect(at(p, 2000)).toBeGreaterThan(-3);
+    expect(at(p, 5000)).toBeLessThan(-15);
+    expect(at(p, 220)).toBeGreaterThan(at(p, 500));
+    expect(at(p, 60)).toBeLessThan(-10);
     expect(at(p, 10000)).toBeLessThan(-30);
     expect(p.fx.width.width).toBe(0);
     expect(p.fx.saturation.drive).toBeGreaterThanOrEqual(10);
@@ -120,8 +141,10 @@ describe("Devices", () => {
 
   it("Phone Speaker: no bass, a strong upper-mid resonance, near-mono", () => {
     const p = get("phone-speaker");
-    expect(at(p, 100)).toBeLessThan(-20);
-    expect(at(p, 2800)).toBeGreaterThan(at(p, 1000) + 3);
+    expect(at(p, 100)).toBeLessThan(-40);
+    expect(at(p, 250)).toBeLessThan(-20);
+    expect(at(p, 950)).toBeGreaterThan(1); // the driver's resonance
+    expect(at(p, 3200)).toBeGreaterThan(2);
     expect(p.fx.width.width).toBeLessThan(0.3);
   });
 });
