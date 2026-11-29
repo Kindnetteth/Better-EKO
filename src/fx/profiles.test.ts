@@ -107,6 +107,21 @@ describe("Places", () => {
     expect(at(p, 8000)).toBeGreaterThan(0);
   });
 
+  it("Shower: the stall's room modes ring, a short bright tail, the door dulls the top", () => {
+    const p = get("shower");
+    expect(at(p, 180)).toBeGreaterThan(3.5); // ~c/2L for a 1 m stall
+    expect(at(p, 180)).toBeGreaterThan(at(p, 120) + 2);
+    expect(at(p, 360)).toBeGreaterThan(at(p, 500));
+    expect(at(p, 8000)).toBeLessThan(-3);
+    expect(at(p, 8000)).toBeGreaterThan(-9);
+    const r = p.fx.reverb;
+    expect(r.damping).toBeLessThan(0.2);
+    expect(r.size).toBeLessThan(0.2);
+    expect(r.preDelayMs).toBeLessThanOrEqual(3);
+    expect(r.decay).toBeGreaterThan(0.6);
+    expect(r.decay).toBeLessThan(1.5);
+  });
+
   it("Underwater: the lows pass, the rest is muffled to a faint top", () => {
     const p = get("underwater");
     expect(at(p, 120)).toBeGreaterThan(0);

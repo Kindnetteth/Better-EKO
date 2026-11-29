@@ -328,6 +328,39 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
     }),
   },
   {
+    // Inside a tiled shower stall (~0.9 × 1 × 2.2 m), the phone outside on the sink. The
+    // stall's axial modes ring at c/2L: ~78 Hz (height), ~170–190 Hz (walls) and their
+    // ~360 Hz harmonics — the "shower boost". Tile and glass absorb almost nothing, so the
+    // tail is short (~1 s) but bright and very dense, with reflections every 2–3 ms. The
+    // curtain / glass door between you and the phone dulls the top a little.
+    id: "shower",
+    name: "Shower",
+    builtIn: true,
+    group: "Places",
+    blurb: "In the shower, phone on the sink",
+    eq: eq(
+      cut("lowCut", 45, 24),
+      band("bell", 78, 2, 3),
+      band("bell", 180, 4.5, 2),
+      band("bell", 360, 2.5, 2.5),
+      band("highShelf", 2500, -6, 0.7),
+    ),
+    fx: fx((f) => {
+      f.reverb = {
+        ...f.reverb,
+        enabled: true,
+        size: 0.12,
+        decay: 1,
+        damping: 0.1,
+        mix: 0.45,
+        preDelayMs: 2,
+        width: 0.7,
+      };
+      f.width = { ...f.width, enabled: true, width: 0.5 };
+      f.outputDb = -3;
+    }),
+  },
+  {
     // Under the surface: the air–water boundary and your water-filled ear canal pass the low
     // end but take ~6 dB more per octave above ~300 Hz, settling to a faint, bone-conducted
     // top ~30 dB down — muffled, not silent — smeared by a dense, fully damped wash.

@@ -11,7 +11,7 @@ The project is pre-1.0 — the API and feature set are still settling.
 ### Added (0.6)
 - **Sound profiles and effects.** Pick a sound from the pill on Now Playing (or press E):
   Original; Vibes (Slowed, Dreamcore, Sub Heavy, Tape); Places (Next Room, In the Car,
-  Festival, Club, Concert Hall, Bathroom, Underwater); Devices (Phone Call, Old Radio, Phone
+  Festival, Club, Concert Hall, Bathroom, Shower, Underwater); Devices (Phone Call, Old Radio, Phone
   Speaker); or your own. Each one models the real thing — the measured transmission loss of a wall next
   door, cabin gain in a car, air absorption and slap-back at a festival, the 300 Hz – 3.4 kHz
   telephone band — and tests pin those traits. The Sound editor below
