@@ -283,9 +283,13 @@ function VisualizerTab() {
     ["V", "Open / close the visualizer"],
     ["← / →", "Previous / next preset"],
     ["R", "Random preset"],
-    ["F", "Favourite the current preset"],
+    ["S", "Favourite the current preset"],
     ["X", "Hide the current preset for good"],
     ["N", "Show / hide the preset name"],
+    ["F", "Full screen"],
+    ["P", "Pop out into its own window"],
+    ["B", "Background: behind all your windows, like a live wallpaper"],
+    ["M", "Cycle: window → full screen → pop-out → background"],
     ["Esc or double-click", "Close"],
   ];
   return (
@@ -295,7 +299,7 @@ function VisualizerTab() {
           label="MilkDrop visualizer"
           hint="Full-screen MilkDrop presets (Butterchurn) driven by what you hear. Loaded only while open."
         >
-          <button className="btn" onClick={() => useVisualizerStore.getState().toggle()}>
+          <button className="btn" onClick={() => useVisualizerStore.getState().toggleAny()}>
             Open
           </button>
         </Row>

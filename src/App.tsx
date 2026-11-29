@@ -273,7 +273,7 @@ function App() {
         case "v":
         case "V":
           e.preventDefault();
-          useVisualizerStore.getState().toggle();
+          useVisualizerStore.getState().toggleAny();
           break;
         case "m":
         case "M":

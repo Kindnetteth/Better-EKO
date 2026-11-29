@@ -21,8 +21,16 @@ function readPresetId(): string {
   }
 }
 
+/** The visualizer's own window (see `viz.rs`). */
+export type VizExternal = "popout" | "background" | "closed";
+
 interface VisualizerState {
   open: boolean;
+  /** Pop-out / background window state, kept in sync by `viz-window` events. */
+  external: VizExternal;
+  setExternal: (m: VizExternal) => void;
+  /** V / the top-bar button: close whichever visualizer is showing, else open it. */
+  toggleAny: () => void;
   presetId: string;
   openWith: (id: string) => void;
   close: () => void;
@@ -30,8 +38,19 @@ interface VisualizerState {
   toggle: () => void;
 }
 
-export const useVisualizerStore = create<VisualizerState>((set) => ({
+export const useVisualizerStore = create<VisualizerState>((set, get) => ({
   open: false,
+  external: "closed",
+  setExternal: (external) => set({ external }),
+  toggleAny: () => {
+    if (get().external !== "closed") {
+      void import("@tauri-apps/api/core").then(({ invoke }) =>
+        invoke("viz_window", { mode: "close" }).catch(() => {}),
+      );
+      return;
+    }
+    set((s) => ({ open: !s.open }));
+  },
   presetId: readPresetId(),
 
   openWith: (id: string) => {

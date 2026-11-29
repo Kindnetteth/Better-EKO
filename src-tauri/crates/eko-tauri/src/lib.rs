@@ -7,6 +7,7 @@ mod gdrive;
 mod import;
 mod player;
 mod stream;
+mod viz;
 
 // Pro source no longer lives in this crate at all. Licensing (`pro::license`),
 // the offline cache (`pro::offline`) and the parametric EQ (`pro::param_eq`) are
@@ -722,6 +723,7 @@ pub fn run() {
     builder = builder.manage(PendingOpen::default());
     builder = builder.manage(commands::loudness::LoudnessCache::default());
     builder = builder.manage(gdrive::Drive::default());
+    builder = builder.manage(viz::VizWindow::default());
 
     // Windows/Linux: opening files while EKO runs starts a second process with the paths
     // as arguments. Forward them to the running instance (and focus it) instead — the
@@ -953,6 +955,9 @@ pub fn run() {
             gdrive::gdrive_clear_cache,
             import::import_sources,
             import::import_read,
+            viz::viz_window,
+            viz::viz_window_mode,
+            viz::viz_fullscreen,
             commands::engine::engine_set_eq,
             commands::engine::engine_set_eq_mode,
             commands::engine::engine_set_volume,

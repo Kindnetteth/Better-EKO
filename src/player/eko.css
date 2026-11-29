@@ -1904,3 +1904,15 @@ label.imp-list:hover {
   font: 500 13px/1.4 var(--font);
   color: var(--ink-3);
 }
+
+/* Visualizer: mode buttons, and its own window. */
+.mdv-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 6px 4px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.viz-window {
+  background: #000;
+  height: 100vh;
+}

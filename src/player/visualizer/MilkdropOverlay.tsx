@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useVisualizerStore } from "./useVisualizerStore";
+import { useVisualizerStore, type VizExternal } from "./useVisualizerStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 
 /**
@@ -14,7 +14,8 @@ import { useSettingsStore } from "../../store/useSettingsStore";
  *   OfflineAudioContext Butterchurn requires never touches an audio device.
  * • Capped at 60 fps and rendered at a configurable fraction of the window's pixels.
  *
- * Keys: ←/→ previous/next · R random · F favourite · X hide preset · N show name · Esc close.
+ * Keys: ←/→ previous/next · R random · S favourite · X hide preset · N show name ·
+ * F full screen · P pop out · B background · M cycle the modes · Esc close.
  */
 
 type Butterchurn = {
@@ -60,15 +61,51 @@ function loadLib() {
   return libPromise;
 }
 
-export function MilkdropOverlay() {
-  const open = useVisualizerStore((s) => s.open);
-  const close = useVisualizerStore((s) => s.close);
+/**
+ * `standalone`: rendered as the whole of the visualizer's own window (pop-out / background,
+ * see `viz.rs`) instead of as an overlay in the main window.
+ */
+export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }) {
+  const storeOpen = useVisualizerStore((s) => s.open);
+  const external = useVisualizerStore((s) => s.external);
+  const open = standalone || storeOpen;
+  const [full, setFull] = useState(false);
+  // In the background the visualizer is glanced at, not watched: half the frame rate and
+  // half the pixels, so it costs little.
+  const [lowPower, setLowPower] = useState(false);
+  const close = useCallback(() => {
+    if (standalone) {
+      void invoke("viz_window", { mode: "close" }).catch(() => {});
+      return;
+    }
+    if (full) void invoke("viz_fullscreen", { on: false }).catch(() => {});
+    setFull(false);
+    useVisualizerStore.getState().close();
+  }, [standalone, full]);
+  const toggleFull = useCallback(() => {
+    void invoke<boolean>("viz_fullscreen", {})
+      .then(setFull)
+      .catch(() => {});
+  }, []);
+  /** Move the visualizer into its own window ("popout" | "background"). */
+  const detach = useCallback(
+    (mode: "popout" | "background") => {
+      if (!standalone) {
+        if (full) void invoke("viz_fullscreen", { on: false }).catch(() => {});
+        setFull(false);
+        useVisualizerStore.getState().close();
+      }
+      void invoke("viz_window", { mode }).catch(() => {});
+    },
+    [standalone, full],
+  );
   const favorites = useSettingsStore((s) => s.vizFavorites);
   const [name, setName] = useState<string | null>(null);
   const [nameVisible, setNameVisible] = useState(false);
   const [controls, setControls] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const lastMouse = useRef<{ x: number; y: number } | null>(null);
   const api = useRef<{
     next: () => void;
     prev: () => void;
@@ -76,18 +113,37 @@ export function MilkdropOverlay() {
     current: () => string | null;
   } | null>(null);
 
-  // Native menu bridge + global V toggle (stays mounted while closed).
+  // Native menu bridge + global V toggle (stays mounted while closed). Main window only.
   useEffect(() => {
-    void invoke("sync_visualizer", { open, preset: "milkdrop" }).catch(() => {});
-  }, [open]);
+    if (standalone) return;
+    void invoke("sync_visualizer", {
+      open: open || external !== "closed",
+      preset: "milkdrop",
+    }).catch(() => {});
+  }, [open, external, standalone]);
   useEffect(() => {
+    if (standalone) return;
     const un = listen<string>("menu-action", (e) => {
-      if (e.payload.startsWith("visualizer:")) useVisualizerStore.getState().toggle();
+      if (e.payload.startsWith("visualizer:")) useVisualizerStore.getState().toggleAny();
     });
     return () => {
       void un.then((f) => f());
     };
-  }, []);
+  }, [standalone]);
+  // Follow the visualizer window (both the main window and the window itself listen).
+  useEffect(() => {
+    const apply = (m: string) => {
+      if (standalone) setLowPower(m === "background");
+      else useVisualizerStore.getState().setExternal(m as VizExternal);
+    };
+    void invoke<string>("viz_window_mode")
+      .then(apply)
+      .catch(() => {});
+    const un = listen<string>("viz-window", (e) => apply(e.payload));
+    return () => {
+      void un.then((f) => f());
+    };
+  }, [standalone]);
 
   const flashName = useCallback((n: string) => {
     setName(n);
@@ -123,7 +179,10 @@ export function MilkdropOverlay() {
     void loadLib()
       .then(({ bc, presets }) => {
         if (disposed) return;
-        const quality = () => useSettingsStore.getState().vizQuality;
+        const quality = () =>
+          lowPower
+            ? Math.min(0.5, useSettingsStore.getState().vizQuality)
+            : useSettingsStore.getState().vizQuality;
         const size = () => {
           const dpr = Math.min(2, window.devicePixelRatio || 1) * quality();
           canvas.width = Math.max(2, Math.round(window.innerWidth * dpr));
@@ -195,7 +254,8 @@ export function MilkdropOverlay() {
         let last = 0;
         const loop = (now: number) => {
           raf = requestAnimationFrame(loop);
-          if (now - last < FRAME_MS - 2) return; // 60 fps cap (ProMotion renders every other frame)
+          // 60 fps cap (ProMotion renders every other frame); 30 in the background.
+          if (now - last < (lowPower ? 2 * FRAME_MS : FRAME_MS) - 2) return;
           last = now;
           if (!pending) {
             pending = true;
@@ -235,7 +295,7 @@ export function MilkdropOverlay() {
       // Free the GPU context right away instead of waiting for GC.
       canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
     };
-  }, [open, flashName]);
+  }, [open, flashName, lowPower]);
 
   /** One visualizer action, shared by the keyboard and the on-screen buttons. Returns
    *  false for keys it does not use. The buttons call this directly: a synthetic keydown on
@@ -261,6 +321,25 @@ export function MilkdropOverlay() {
           return true;
         case "f":
         case "F":
+          toggleFull();
+          return true;
+        case "p":
+        case "P":
+          if (!standalone) detach("popout");
+          return true;
+        case "b":
+        case "B":
+          detach("background");
+          return true;
+        case "m":
+        case "M":
+          // Cycle: in window → full screen → pop-out → background.
+          if (standalone) detach("background");
+          else if (!full) toggleFull();
+          else detach("popout");
+          return true;
+        case "s":
+        case "S":
           if (cur)
             s.set(
               "vizFavorites",
@@ -285,7 +364,7 @@ export function MilkdropOverlay() {
           return false;
       }
     },
-    [close],
+    [close, toggleFull, detach, standalone, full],
   );
 
   // Keyboard (only while open).
@@ -308,8 +387,15 @@ export function MilkdropOverlay() {
   const press = (key: string) => void act(key);
   return (
     <div
-      className={`mdv${controls ? " mdv--controls" : ""}`}
-      onMouseMove={() => setControls(true)}
+      className={`mdv${controls && !lowPower ? " mdv--controls" : ""}${standalone ? " mdv--window" : ""}`}
+      onMouseMove={(e) => {
+        // Only real movement: Chromium (Windows' WebView2) fires a synthetic mousemove when
+        // the cursor style changes, which kept re-showing the controls as they hid.
+        const m = lastMouse.current;
+        if (m && Math.abs(m.x - e.clientX) < 2 && Math.abs(m.y - e.clientY) < 2) return;
+        lastMouse.current = { x: e.clientX, y: e.clientY };
+        setControls(true);
+      }}
       onDoubleClick={close}
     >
       <canvas ref={canvasRef} className="mdv-canvas" />
@@ -330,13 +416,37 @@ export function MilkdropOverlay() {
         </button>
         <button
           className={`mdv-btn${fav ? " on" : ""}`}
-          title="Favourite (F)"
-          onClick={() => press("f")}
+          title="Favourite (S)"
+          onClick={() => press("s")}
         >
           {fav ? "★" : "☆"}
         </button>
         <button className="mdv-btn" title="Hide this preset (X)" onClick={() => press("x")}>
           ⊘
+        </button>
+        <span className="mdv-sep" />
+        <button
+          className={`mdv-btn${full ? " on" : ""}`}
+          title={full ? "Exit full screen (F)" : "Full screen (F)"}
+          onClick={toggleFull}
+        >
+          ⛶
+        </button>
+        {!standalone && (
+          <button
+            className="mdv-btn"
+            title="Pop out into its own window (P)"
+            onClick={() => detach("popout")}
+          >
+            ⧉
+          </button>
+        )}
+        <button
+          className="mdv-btn"
+          title="Background: behind all your windows, like a live wallpaper (B)"
+          onClick={() => detach("background")}
+        >
+          ▣
         </button>
         <button className="mdv-btn" title="Close (Esc)" onClick={close}>
           ✕

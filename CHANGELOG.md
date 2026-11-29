@@ -8,6 +8,19 @@ The project is pre-1.0 — the API and feature set are still settling.
 
 ## [Unreleased]
 
+### Added (0.6)
+- **Google Drive.** Connect one or more Google accounts (Settings ▸ Google Drive or the
+  sidebar), browse My Drive and Shared with me, play songs and folders, add them to
+  playlists, and download songs or whole folders for offline play. EKO only asks to read
+  your files. Uses a built-in Google key, or your own (Settings ▸ Google Drive).
+- **Import playlists** from Evermusic (including songs in your Google Drive), Apple Music /
+  iTunes, MusicBee, or .m3u / .pls / .xspf files: File ▸ Import Playlists… (Windows: ⋯ menu,
+  or Settings ▸ Library). Songs are matched to your Drive, your files, or your library, and
+  anything not found is listed.
+- **Visualizer modes:** F full screen, P pop out into its own window, B background (behind all
+  your windows, like a live wallpaper, at reduced cost), M cycles them. Favourite moved to S.
+  The controls now hide properly on Windows.
+
 ### Added
 - **MilkDrop visualizer** (Butterchurn, with the base and Extra preset packs), fed straight from
   the engine output. Press V or use Visualizer ▸ On. Keys: ←/→ presets, R random, F favourite,

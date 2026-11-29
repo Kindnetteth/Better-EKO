@@ -95,12 +95,14 @@ export function TopBar() {
         <div
           className="icon-btn"
           title="Visualizer (V)"
-          onClick={() => useVisualizerStore.getState().toggle()}
+          onClick={() => useVisualizerStore.getState().toggleAny()}
           role="button"
           tabIndex={0}
           aria-label="Open the visualizer"
           onKeyDown={(e) =>
-            e.key === "Enter" || e.key === " " ? useVisualizerStore.getState().toggle() : undefined
+            e.key === "Enter" || e.key === " "
+              ? useVisualizerStore.getState().toggleAny()
+              : undefined
           }
         >
           <svg
