@@ -9,6 +9,11 @@ The project is pre-1.0 — the API and feature set are still settling.
 ## [Unreleased]
 
 ### Added (0.6)
+- **Export a song with its sound.** Sound ⋯ ▸ Export Song with This Sound… (or Export song… in
+  the sound picker): tick MP3 (320 kbps), WAV (24-bit) or both, and it's saved to Downloads
+  with the song's tags and artwork, titled "Song (Slowed)". It renders in the background in a
+  few seconds — the music keeps playing — and reverb and echo tails ring out in full instead
+  of being cut off. Works on macOS and Windows.
 - **Sound profiles and effects.** Pick a sound from the pill on Now Playing (or press E):
   Original; Vibes (Slowed, Dreamcore, Sub Heavy, Tape); Places (Next Room, In the Car,
   Festival, Club, Concert Hall, Bathroom, Shower, Underwater); Devices (Phone Call, Old Radio, Phone

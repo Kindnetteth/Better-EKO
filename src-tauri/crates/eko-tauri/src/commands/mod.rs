@@ -13,6 +13,7 @@
 //! catch it.
 
 pub mod engine;
+pub mod export;
 #[cfg(feature = "pro")]
 pub mod license;
 pub mod loudness;

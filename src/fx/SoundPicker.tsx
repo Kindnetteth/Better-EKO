@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useSound } from "./useSound";
 import { groupProfiles } from "./profiles";
+import { useExport } from "./useExport";
+import { usePlayerStore } from "../store/usePlayerStore";
 
 /**
  * The simple way to change the sound: a pill on Now Playing showing the profile, opening a
@@ -15,6 +17,7 @@ export function SoundPicker() {
   useSound((s) => s.custom);
   const st = useSound.getState;
   const active = st().active();
+  const hasTrack = usePlayerStore((s) => s.currentIndex != null);
 
   const edit = () => {
     setOpen(false);
@@ -62,9 +65,21 @@ export function SoundPicker() {
                 </div>
               </div>
             ))}
-            <button className="sndp-edit" onClick={edit}>
-              Edit sound…
-            </button>
+            <div className="sndp-foot">
+              <button className="sndp-edit" onClick={edit}>
+                Edit sound…
+              </button>
+              <button
+                className="sndp-edit"
+                disabled={!hasTrack}
+                onClick={() => {
+                  setOpen(false);
+                  useExport.getState().show();
+                }}
+              >
+                Export song…
+              </button>
+            </div>
           </div>
         </>
       )}

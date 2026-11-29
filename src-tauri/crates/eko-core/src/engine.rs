@@ -372,7 +372,7 @@ fn glide(cur: &mut f32, target: f32, k: f32, eps: f32) {
 
 /// 4-point Hermite interpolation between `y1` and `y2` ("Slowed" reads).
 #[inline]
-fn hermite(y0: f32, y1: f32, y2: f32, y3: f32, t: f32) -> f32 {
+pub(crate) fn hermite(y0: f32, y1: f32, y2: f32, y3: f32, t: f32) -> f32 {
     let c1 = 0.5 * (y2 - y0);
     let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
     let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
@@ -807,7 +807,7 @@ pub struct EngineStatus {
 }
 
 /// Re-channel `data` from `from`-channel interleaved PCM to `to`-channel interleaved PCM.
-fn remix(data: &[f32], from: usize, to: usize) -> Vec<f32> {
+pub(crate) fn remix(data: &[f32], from: usize, to: usize) -> Vec<f32> {
     if from == to || from == 0 {
         return data.to_vec();
     }
@@ -1119,14 +1119,14 @@ pub(crate) enum First {
 
 /// Everything the decode loop needs for one source.
 pub(crate) struct OpenSource {
-    format: Box<dyn symphonia::core::formats::FormatReader>,
-    decoder: Box<dyn symphonia::core::codecs::Decoder>,
-    track_id: u32,
-    file_rate: u32,
-    file_ch: usize,
+    pub(crate) format: Box<dyn symphonia::core::formats::FormatReader>,
+    pub(crate) decoder: Box<dyn symphonia::core::codecs::Decoder>,
+    pub(crate) track_id: u32,
+    pub(crate) file_rate: u32,
+    pub(crate) file_ch: usize,
     src_bits: u32,
     codec: String,
-    n_frames: Option<u64>,
+    pub(crate) n_frames: Option<u64>,
 }
 
 /// A `reqwest` fetch error rendered safely for logging.
@@ -1153,7 +1153,7 @@ fn safe_fetch_message(e: reqwest::Error) -> String {
 
 /// Open a local file, server URL, or cached encrypted file: start any download, probe the
 /// container, and build a decoder. Returns `None` on any failure.
-fn open_source(src: Source) -> Option<OpenSource> {
+pub(crate) fn open_source(src: Source) -> Option<OpenSource> {
     let (mss, ext): (MediaSourceStream, Option<String>) = match src {
         Source::File(path) => {
             let file = std::fs::File::open(&path).ok()?;

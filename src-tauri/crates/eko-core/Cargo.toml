@@ -16,6 +16,7 @@ symphonia.workspace = true
 rustfft.workspace = true
 triple_buffer.workspace = true
 lofty.workspace = true
+mp3lame-encoder = "0.3"
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["bmp", "png", "jpeg", "webp"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }

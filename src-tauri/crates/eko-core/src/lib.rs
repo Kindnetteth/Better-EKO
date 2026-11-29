@@ -5,6 +5,7 @@ pub mod biquad;
 pub mod coreaudio;
 pub mod engine;
 pub mod eq_presets;
+pub mod export;
 pub mod fx;
 pub mod loudness;
 pub mod metadata;

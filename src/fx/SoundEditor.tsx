@@ -3,6 +3,7 @@ import { usePlayerStore } from "../store/usePlayerStore";
 import { AdvancedEq } from "../player/AdvancedEq";
 import { useContextMenu, type MenuItem } from "../player/ContextMenu";
 import { useSound } from "./useSound";
+import { useExport } from "./useExport";
 import { groupProfiles } from "./profiles";
 import { DEFAULT_FX, type FxModuleKey, type FxSettings } from "./types";
 import {
@@ -133,6 +134,7 @@ export function SoundEditor() {
   const st = useSound.getState;
   const active = st().active();
   const peqOn = usePlayerStore((s) => s.peq.enabled);
+  const hasTrack = usePlayerStore((s) => s.currentIndex != null);
   const { openAt, menu } = useContextMenu();
   const [naming, setNaming] = useState<null | { mode: "saveAs" | "rename"; value: string }>(null);
 
@@ -164,6 +166,12 @@ export function SoundEditor() {
     },
     { label: "Duplicate", onSelect: () => st().apply(st().duplicate(activeId)) },
     { label: "Revert Changes", disabled: !edited, onSelect: () => st().revert() },
+    { separator: true },
+    {
+      label: "Export Song with This Sound…",
+      disabled: !hasTrack,
+      onSelect: () => useExport.getState().show(),
+    },
     { separator: true },
     {
       label: "Delete Profile",

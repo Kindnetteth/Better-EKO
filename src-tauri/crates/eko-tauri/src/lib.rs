@@ -928,6 +928,8 @@ pub fn run() {
         // `#[cfg(feature = "pro")]` so they compile away in the free build.
         .invoke_handler(tauri::generate_handler![
             commands::metadata::read_metadata,
+            commands::export::export_song,
+            commands::export::export_cancel,
             commands::metadata::scan_music_folder,
             commands::metadata::read_cover,
             commands::engine::engine_play,

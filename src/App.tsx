@@ -19,6 +19,7 @@ import { useVisualizerStore } from "./player/visualizer/useVisualizerStore";
 import { startNormalization } from "./audio/normalize";
 import { useImport } from "./import/useImport";
 import { startSound, useSound } from "./fx/useSound";
+import { startExportEvents } from "./fx/useExport";
 
 const isAudioPath = (p: string) =>
   AUDIO_EXTENSIONS.includes(p.split(".").pop()?.toLowerCase() ?? "");
@@ -51,6 +52,7 @@ function App() {
     usePlayerStore.getState().init();
     let stopAutosave = () => {};
     let stopSound = () => {};
+    const stopExport = startExportEvents();
     let unlistenOpen: (() => void) | null = null;
     let unlistenNext: (() => void) | null = null;
     let disposed = false;
@@ -154,6 +156,7 @@ function App() {
       stopReconnect();
       stopNormalize();
       stopSound();
+      stopExport();
       unSoftClip();
       stopAutosave();
       void unlistenP.then((f) => f());

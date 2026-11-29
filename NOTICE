@@ -26,3 +26,10 @@ imply endorsement by or affiliation with EKO or Reactive Pixels.
 This NOTICE file must be retained and reproduced, along with the LICENSE file,
 in all copies or substantial portions of the software, as a condition of the
 MIT License.
+
+Third-party: LAME
+-----------------
+MP3 export uses the LAME MP3 encoder (https://lame.sourceforge.io), via the
+mp3lame-sys / mp3lame-encoder crates, under the GNU Lesser General Public
+License (LGPL). It is built from source with EKO; EKO's complete source is
+public, so it can be rebuilt against a modified LAME.
