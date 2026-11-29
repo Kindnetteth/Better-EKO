@@ -2004,6 +2004,7 @@ impl App {
             volume: f64::from(self.volume),
             replaygain_db: signal_path::applied_replaygain_db(None),
             replaygain_mode: RgMode::Off,
+            effects: false,
         }
     }
 

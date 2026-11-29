@@ -194,6 +194,19 @@ pub fn engine_set_soft_clip(engine: tauri::State<Engine>, on: bool) {
     engine.set_soft_clip(on);
 }
 
+/// Set the effects chain and speed (a sound profile's effects). Glides in smoothly.
+#[tauri::command]
+pub fn engine_set_fx(engine: tauri::State<Engine>, fx: eko_core::fx::FxSettings) {
+    engine.set_fx(fx);
+}
+
+/// The playing track's loudness (LUFS, after normalization), for the effects' level
+/// matching. `None` when it hasn't been measured.
+#[tauri::command]
+pub fn engine_set_fx_loudness(engine: tauri::State<Engine>, lufs: Option<f32>) {
+    engine.set_fx_loudness(lufs);
+}
+
 /// Set the Advanced (parametric) EQ bands (used when the EQ mode is `advanced`).
 #[tauri::command]
 pub fn engine_set_advanced_eq(engine: tauri::State<Engine>, params: eko_core::peq::PeqParams) {

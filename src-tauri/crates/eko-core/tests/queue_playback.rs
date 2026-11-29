@@ -119,3 +119,45 @@ fn a_queue_plays_through_a_gapless_seam_and_a_rate_change_with_nobody_polling() 
     assert!(!snap.active, "the queue did not end");
     assert_eq!(snap.error, None);
 }
+
+#[test]
+#[ignore = "claims the default output device"]
+fn slowed_with_effects_still_crosses_seams_and_finishes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (dir.path().join("a.wav"), dir.path().join("b.wav"));
+    write_wav(&a, 44_100, 1.0);
+    write_wav(&b, 44_100, 1.0);
+
+    let engine = Engine::default();
+    engine.set_volume(0.0);
+    let mut fx = eko_core::fx::FxSettings {
+        speed: 0.8,
+        ..Default::default()
+    };
+    fx.reverb.enabled = true;
+    fx.saturation.enabled = true;
+    engine.set_fx(fx);
+    engine.set_resolver(Arc::new(Files));
+    engine.queue_sync(vec![item("a", &a), item("b", &b)]);
+    let started = Instant::now();
+    engine.player_play("a".into());
+
+    let mut seen: Vec<String> = Vec::new();
+    let until = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < until {
+        if let Some(st) = engine.status() {
+            if !st.uid.is_empty() && seen.last() != Some(&st.uid) {
+                seen.push(st.uid.clone());
+            }
+        }
+        if seen.last().map(String::as_str) == Some("b") && !engine.session_view().exists {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let took = started.elapsed().as_secs_f32();
+    assert_eq!(seen, ["a", "b"], "the seam was crossed");
+    assert!(!engine.player_poll().active, "playback finished");
+    // 2 s of audio at 0.8x lasts 2.5 s (plus start-up).
+    assert!(took > 2.3 && took < 4.0, "took {took} s");
+}

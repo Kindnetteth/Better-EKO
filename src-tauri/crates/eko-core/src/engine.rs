@@ -259,7 +259,9 @@ impl Default for EqParams {
 }
 impl EqParams {
     /// EQ only colours the signal when it's actually doing something — otherwise the
-    /// callback bypasses it entirely, keeping playback bit-perfect.
+    /// callback bypasses it entirely, keeping playback bit-perfect. (The callback now
+    /// decides from the gliding `EqGlide`; this stays the definition tests pin.)
+    #[cfg_attr(not(test), allow(dead_code))]
     fn active(&self) -> bool {
         self.enabled && (self.preamp != 0.0 || self.gains.iter().any(|&g| g != 0.0))
     }
@@ -316,17 +318,185 @@ struct DspSnapshot {
     /// Gentle soft clipper on the processed path (only ever touches samples above
     /// `SOFT_CLIP_KNEE`; the bit-perfect path is never clipped).
     soft_clip: bool,
+    /// The effects chain and speed (see `crate::fx`).
+    fx: crate::fx::FxSettings,
 }
 
 impl DspSnapshot {
     /// True when the currently-routed EQ is doing anything to the signal.
     /// Mirrors the per-type `active()` predicates; drives the bit-perfect bypass.
+    #[cfg_attr(not(test), allow(dead_code))]
     fn eq_active(&self) -> bool {
         match self.mode {
             EqMode::Graphic => self.graphic.active(),
             #[cfg(feature = "pro")]
             EqMode::Parametric => self.parametric.active(),
             EqMode::Advanced => self.advanced.active(),
+        }
+    }
+}
+
+// ── EQ glide (audio thread) ──────────────────────────────────────────────────
+
+/// The EQ the callback actually runs: it glides toward the published settings (≈250 ms),
+/// so EQ edits, enabling / bypassing and profile switches never click. Fixed-size, Copy:
+/// no allocation on the audio thread.
+#[derive(Clone, Copy)]
+struct EqGlide {
+    g_gains: [f32; 10],
+    g_pre: f32,
+    bands: [crate::peq::PeqBand; crate::peq::MAX_PEQ_BANDS],
+    p_pre: f32,
+    #[cfg(feature = "pro")]
+    pro_active: bool,
+}
+
+impl Default for EqGlide {
+    fn default() -> Self {
+        Self {
+            g_gains: [0.0; 10],
+            g_pre: 0.0,
+            bands: [crate::peq::PeqBand::default(); crate::peq::MAX_PEQ_BANDS],
+            p_pre: 0.0,
+            #[cfg(feature = "pro")]
+            pro_active: false,
+        }
+    }
+}
+
+#[inline]
+fn glide(cur: &mut f32, target: f32, k: f32, eps: f32) {
+    let d = target - *cur;
+    *cur = if d.abs() < eps { target } else { *cur + d * k };
+}
+
+/// 4-point Hermite interpolation between `y1` and `y2` ("Slowed" reads).
+#[inline]
+fn hermite(y0: f32, y1: f32, y2: f32, y3: f32, t: f32) -> f32 {
+    let c1 = 0.5 * (y2 - y0);
+    let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+    let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+    ((c3 * t + c2) * t + c1) * t + y1
+}
+
+impl EqGlide {
+    /// Move toward `dsp`'s EQ by one callback of `frames` frames.
+    fn step(&mut self, dsp: &DspSnapshot, frames: usize, rate: f32) {
+        use crate::peq::PeqKind;
+        let k = 1.0 - (-(frames as f32) / (crate::fx::TAU_PARAM * rate)).exp();
+        // Graphic.
+        let g = &dsp.graphic;
+        let on = g.enabled;
+        for (c, t) in self.g_gains.iter_mut().zip(g.gains.iter()) {
+            glide(c, if on { *t } else { 0.0 }, k, 1e-3);
+        }
+        glide(&mut self.g_pre, if on { g.preamp } else { 0.0 }, k, 1e-3);
+        // Advanced: a band being switched off fades out (gain to 0, or a cut to the edge of
+        // the spectrum) before it stops; a band switched on fades in from there.
+        let a = &dsp.advanced;
+        let nyq = rate * 0.49;
+        for (i, cur) in self.bands.iter_mut().enumerate() {
+            let tgt = a.bands.get(i).copied().filter(|b| a.enabled && b.enabled);
+            let kind = tgt.map(|b| b.kind).unwrap_or(cur.kind);
+            let rest = |kind: PeqKind| match kind {
+                PeqKind::LowCut => 10.0,
+                PeqKind::HighCut => nyq,
+                _ => 1000.0,
+            };
+            if cur.kind != kind || (!cur.enabled && tgt.is_some()) {
+                // A new band (or a new type): start from silence-equivalent settings.
+                if let Some(t) = tgt {
+                    *cur = t;
+                    cur.gain = 0.0;
+                    if matches!(kind, PeqKind::LowCut | PeqKind::HighCut) {
+                        cur.freq = rest(kind);
+                    }
+                    if kind == PeqKind::Notch {
+                        cur.freq = t.freq;
+                    }
+                }
+            }
+            match tgt {
+                Some(t) => {
+                    cur.enabled = true;
+                    glide(&mut cur.gain, t.gain, k, 1e-3);
+                    let mut lf = cur.freq.max(1.0).ln();
+                    glide(&mut lf, t.freq.max(1.0).ln(), k, 1e-4);
+                    cur.freq = lf.exp();
+                    glide(&mut cur.q, t.q, k, 1e-4);
+                    cur.slope = t.slope;
+                }
+                None if cur.enabled => {
+                    let done = match cur.kind {
+                        PeqKind::Bell | PeqKind::LowShelf | PeqKind::HighShelf => {
+                            glide(&mut cur.gain, 0.0, k, 1e-3);
+                            cur.gain == 0.0
+                        }
+                        PeqKind::LowCut | PeqKind::HighCut => {
+                            let r = rest(cur.kind);
+                            let mut lf = cur.freq.max(1.0).ln();
+                            glide(&mut lf, r.ln(), k, 1e-3);
+                            cur.freq = lf.exp();
+                            (cur.freq - r).abs() < r * 0.01
+                        }
+                        PeqKind::Notch => true,
+                    };
+                    if done {
+                        cur.enabled = false;
+                    }
+                }
+                None => {}
+            }
+        }
+        glide(
+            &mut self.p_pre,
+            if a.enabled { a.preamp } else { 0.0 },
+            k,
+            1e-3,
+        );
+        #[cfg(feature = "pro")]
+        {
+            self.pro_active = dsp.parametric.active();
+        }
+    }
+
+    fn active(&self, mode: EqMode) -> bool {
+        match mode {
+            EqMode::Graphic => self.g_pre != 0.0 || self.g_gains.iter().any(|&g| g != 0.0),
+            #[cfg(feature = "pro")]
+            EqMode::Parametric => self.pro_active,
+            EqMode::Advanced => self.p_pre != 0.0 || self.bands.iter().any(|b| b.audible()),
+        }
+    }
+
+    fn coeffs(&self, dsp: &DspSnapshot, rate: f32) -> (f32, [Biquad; MAX_BAND_STATE], usize) {
+        let mut packed = [Biquad::default(); MAX_BAND_STATE];
+        match dsp.mode {
+            EqMode::Graphic => {
+                let c = eq_coeffs(&self.g_gains, rate as u32);
+                packed[..10].copy_from_slice(&c);
+                (10f32.powf(self.g_pre / 20.0), packed, 10)
+            }
+            #[cfg(feature = "pro")]
+            EqMode::Parametric => {
+                let (pc, n) = dsp.parametric.build_coeffs(rate);
+                packed[..n].copy_from_slice(&pc[..n]);
+                (10f32.powf(dsp.parametric.preamp / 20.0), packed, n)
+            }
+            EqMode::Advanced => {
+                let mut tmp = [Biquad::default(); crate::peq::MAX_STAGES_PER_BAND];
+                let mut n = 0;
+                for b in &self.bands {
+                    let k = b.sections(rate, &mut tmp);
+                    for s in &tmp[..k] {
+                        if s.is_finite() && n < MAX_BAND_STATE {
+                            packed[n] = *s;
+                            n += 1;
+                        }
+                    }
+                }
+                (10f32.powf(self.p_pre / 20.0), packed, n)
+            }
         }
     }
 }
@@ -496,6 +666,8 @@ struct Shared {
     dsp_input: Mutex<triple_buffer::Input<DspSnapshot>>,
     vol: AtomicU32,
     rg_gain: AtomicU32,
+    /// The playing track's loudness for the effects' level matching (f32 bits; NaN = unknown).
+    fx_lufs: AtomicU32,
     /// ReplayGain (linear) for the next joined item, and the sample index where it starts
     /// (`usize::MAX` = none pending). Applied by the callback at that exact sample.
     pending_rg: AtomicU32,
@@ -558,6 +730,9 @@ struct Settings {
     eq_mode: EqMode,
     /// Output gain from the volume dial, already squared.
     vol_gain: f32,
+    fx: crate::fx::FxSettings,
+    /// The playing track's loudness (LUFS, after normalization) for level matching.
+    fx_lufs: Option<f32>,
 }
 
 impl Default for Settings {
@@ -570,6 +745,8 @@ impl Default for Settings {
             soft_clip: true,
             eq_mode: EqMode::default(),
             vol_gain: 1.0,
+            fx: crate::fx::FxSettings::default(),
+            fx_lufs: None,
         }
     }
 }
@@ -584,6 +761,7 @@ impl Settings {
             parametric: self.param_eq.clone(),
             advanced: self.advanced.clone(),
             soft_clip: self.soft_clip,
+            fx: self.fx,
         }
     }
 }
@@ -1281,6 +1459,13 @@ fn decode_and_play(
     let mut g_vol = f32::from_bits(shared.vol.load(Ordering::SeqCst));
     let mut g_rg = f32::from_bits(shared.rg_gain.load(Ordering::SeqCst));
     let mut last_p = usize::MAX;
+    // Effects (all buffers built here, for this session's rate), EQ glides, and the
+    // "Slowed" read position (fractional frames).
+    let mut chain = crate::fx::Chain::prepare(out_rate, out_ch);
+    let mut eqg = EqGlide::default();
+    let mut speed = crate::fx::Smooth::new(1.0, 0.15, out_rate as f32);
+    let mut fpos = 0.0f64;
+    let mut lufs_bits = u32::MAX;
     let alive = OutputAlive::new();
     let stream = device.build_output_stream(
         &config,
@@ -1296,53 +1481,50 @@ fn decode_and_play(
             // ── Lock-free DSP parameter read ──────────────────────────────────
             // `dsp_output.read()` is wait-free (atomic index swap + pointer read).
             let dsp = dsp_output.read();
+            let fx = &dsp.fx;
 
-            let eq_active = dsp.eq_active();
-            let (pre, coeffs, n_coeffs): (f32, [Biquad; MAX_BAND_STATE], usize) = if eq_active {
-                match dsp.mode {
-                    EqMode::Graphic => {
-                        let c = eq_coeffs(&dsp.graphic.gains, out_rate);
-                        let mut packed = [Biquad::default(); MAX_BAND_STATE];
-                        packed[..10].copy_from_slice(&c);
-                        (10f32.powf(dsp.graphic.preamp / 20.0), packed, 10usize)
-                    }
-                    #[cfg(feature = "pro")]
-                    EqMode::Parametric => {
-                        // `param_eq` builds the shared `Biquad` directly — no type bridge.
-                        let (pc, n) = dsp.parametric.build_coeffs(out_rate as f32);
-                        let mut packed = [Biquad::default(); MAX_BAND_STATE];
-                        packed[..n].copy_from_slice(&pc[..n]);
-                        (10f32.powf(dsp.parametric.preamp / 20.0), packed, n)
-                    }
-                    EqMode::Advanced => {
-                        let (pc, n) = dsp.advanced.build(out_rate as f32);
-                        let mut packed = [Biquad::default(); MAX_BAND_STATE];
-                        let n = n.min(MAX_BAND_STATE);
-                        packed[..n].copy_from_slice(&pc[..n]);
-                        (10f32.powf(dsp.advanced.preamp / 20.0), packed, n)
-                    }
-                }
+            // EQ settings glide toward their targets (no zipper or click on edits and
+            // profile switches); coefficients are built from the gliding values.
+            eqg.step(dsp, data.len() / out_ch.max(1), out_rate as f32);
+            let eq_active = eqg.active(dsp.mode);
+            let (pre, coeffs, n_coeffs) = if eq_active {
+                eqg.coeffs(dsp, out_rate as f32)
             } else {
                 (1.0, [Biquad::default(); MAX_BAND_STATE], 0usize)
             };
 
+            let lb = cb.fx_lufs.load(Ordering::Relaxed);
+            if lb != lufs_bits {
+                lufs_bits = lb;
+                let v = f32::from_bits(lb);
+                chain.set_track_loudness(v.is_finite().then_some(v));
+            }
+
             let vol = f32::from_bits(cb.vol.load(Ordering::Relaxed));
             let mut rg = f32::from_bits(cb.rg_gain.load(Ordering::Relaxed));
-            let mut bit_perfect = is_bitperfect(eq_active, vol, rg);
+            let fx_busy = chain.busy(fx) || !speed.settled() || speed.cur != 1.0;
+            let mut bit_perfect = is_bitperfect(eq_active, vol, rg) && !fx_busy;
             let mut rg_switch_at = cb.pending_rg_at.load(Ordering::Relaxed);
             let buf = cb.samples.lock().unwrap_or_else(|e| e.into_inner());
             let len = buf.len();
+            let done = cb.done.load(Ordering::Relaxed);
             let mut p = cb.pos.load(Ordering::Relaxed);
-            if last_p != usize::MAX && p != last_p {
-                // The playhead jumped (a seek): fade in from silence rather than splicing
-                // two unrelated points of the waveform together.
-                env = 0.0;
+            if last_p == usize::MAX || p != last_p {
+                if last_p != usize::MAX {
+                    // The playhead jumped (a seek): fade in from silence rather than
+                    // splicing two unrelated points of the waveform together, and drop
+                    // the effects' tails from the old position.
+                    env = 0.0;
+                    chain.reset();
+                }
+                fpos = (p / out_ch) as f64;
             }
             let soft_clip = dsp.soft_clip;
-            // Metering tap: what is output, after EQ and ReplayGain, before the volume
-            // slider. Relaxed atomic stores only — nothing here can block.
+            // Metering tap: what is output, after the EQ, effects and ReplayGain, before
+            // the volume slider. Relaxed atomic stores only — nothing here can block.
             let tap = &cb.tap;
             let mut t = tap.written();
+            let mut x = [0.0f32; MAX_CH];
             for frame in data.chunks_mut(out_ch) {
                 if p >= rg_switch_at {
                     // Gapless seam reached: the next item's ReplayGain starts here.
@@ -1350,7 +1532,7 @@ fn decode_and_play(
                     cb.rg_gain.store(rg.to_bits(), Ordering::Relaxed);
                     cb.pending_rg_at.store(usize::MAX, Ordering::Relaxed);
                     rg_switch_at = usize::MAX;
-                    bit_perfect = is_bitperfect(eq_active, vol, rg);
+                    bit_perfect = is_bitperfect(eq_active, vol, rg) && !fx_busy;
                 }
                 // Fade envelope (pause fades out over FADE_SECS, then the callback idles).
                 if paused {
@@ -1372,57 +1554,107 @@ fn decode_and_play(
                 if (g_rg - rg).abs() < 1e-6 {
                     g_rg = rg;
                 }
-                // Untouched samples only when nothing is ramping.
-                let steady = env >= 1.0 && g_vol == vol && g_rg == rg;
-                if p + out_ch <= len {
-                    if bit_perfect && steady {
-                        for (c, s) in frame.iter_mut().enumerate() {
-                            *s = buf.get(p + c);
-                        }
-                        for &v in frame.iter() {
-                            tap.put(t, v);
-                            t += 1;
-                        }
-                    } else {
-                        for c in 0..out_ch {
-                            let cc = c.min(MAX_CH - 1);
-                            let mut x = buf.get(p + c);
-                            if eq_active {
-                                x *= pre;
-                                for b in 0..n_coeffs {
-                                    x = coeffs[b].process(&mut band_state[b][cc], x);
-                                }
-                            }
-                            let mut y = x * g_rg;
-                            if !y.is_finite() {
-                                // A filter blew up: output silence for this sample and clear
-                                // the EQ state so it recovers instead of staying NaN.
-                                y = 0.0;
-                                band_state = [[(0.0, 0.0); MAX_CH]; MAX_BAND_STATE];
-                            }
-                            tap.put(t, y);
-                            t += 1;
-                            let mut o = y * g_vol * env;
-                            if soft_clip && o.abs() > SOFT_CLIP_KNEE {
-                                o = soft_clip_sample(o);
-                            }
-                            frame[c] = o;
-                        }
+                speed.set(fx.speed);
+                let mut sp = speed.tick();
+                if (sp - 1.0).abs() < 1e-5 {
+                    sp = 1.0;
+                }
+                // Read one frame: straight from the buffer at normal speed, interpolated
+                // between frames when slowed. Past the decoded edge, hold (silence) until
+                // the decoder catches up — except at the very end of the song, where the
+                // last frames are read straight so playback can finish.
+                let base = (fpos as usize) * out_ch;
+                let slowed = sp != 1.0 && base + 3 * out_ch <= len;
+                let avail = if slowed {
+                    let fr = (fpos - fpos.floor()) as f32;
+                    let prev = base.saturating_sub(out_ch);
+                    for (c, v) in x[..out_ch].iter_mut().enumerate() {
+                        *v = hermite(
+                            buf.get(prev + c),
+                            buf.get(base + c),
+                            buf.get(base + out_ch + c),
+                            buf.get(base + 2 * out_ch + c),
+                            fr,
+                        );
                     }
-                    p += out_ch;
+                    true
+                } else if p + out_ch <= len && (sp == 1.0 || done) {
+                    for (c, v) in x[..out_ch].iter_mut().enumerate() {
+                        *v = buf.get(p + c);
+                    }
+                    true
                 } else {
+                    false
+                };
+                if !avail {
                     frame.iter_mut().for_each(|s| *s = 0.0);
                     for _ in 0..out_ch {
                         tap.put(t, 0.0);
                         t += 1;
                     }
+                    continue;
+                }
+                // Untouched samples only when nothing is ramping.
+                let steady = env >= 1.0 && g_vol == vol && g_rg == rg;
+                if bit_perfect && steady && !slowed {
+                    frame.copy_from_slice(&x[..out_ch]);
+                    for &v in frame.iter() {
+                        tap.put(t, v);
+                        t += 1;
+                    }
+                } else {
+                    let xs = &mut x[..out_ch];
+                    for v in xs.iter_mut() {
+                        *v *= g_rg;
+                    }
+                    if fx_busy {
+                        chain.pre(xs, fx);
+                    }
+                    if eq_active {
+                        for (c, v) in xs.iter_mut().enumerate() {
+                            let cc = c.min(MAX_CH - 1);
+                            let mut y = *v * pre;
+                            for (b, coef) in coeffs.iter().enumerate().take(n_coeffs) {
+                                y = coef.process(&mut band_state[b][cc], y);
+                            }
+                            *v = y;
+                        }
+                    }
+                    if fx_busy {
+                        chain.post(xs, fx);
+                    }
+                    if xs.iter().any(|v| !v.is_finite()) {
+                        // A filter blew up: output silence for this frame and clear the
+                        // state so it recovers instead of staying NaN.
+                        xs.fill(0.0);
+                        band_state = [[(0.0, 0.0); MAX_CH]; MAX_BAND_STATE];
+                        chain.reset();
+                    }
+                    for (o, &y) in frame.iter_mut().zip(xs.iter()) {
+                        tap.put(t, y);
+                        t += 1;
+                        let mut v = y * g_vol * env;
+                        if soft_clip && v.abs() > SOFT_CLIP_KNEE {
+                            v = soft_clip_sample(v);
+                        }
+                        *o = v;
+                    }
+                }
+                // Advance: whole frames at normal speed, fractional when slowed. `pos`
+                // stays a position in the song, so seek, progress and seams are unchanged.
+                if slowed {
+                    fpos += sp as f64;
+                    p = (fpos as usize) * out_ch;
+                } else {
+                    p += out_ch;
+                    fpos = (p / out_ch) as f64;
                 }
             }
             tap.commit(t);
             cb.pos.store(p, Ordering::Relaxed);
             last_p = p;
             drop(buf);
-            if p >= len && cb.done.load(Ordering::Relaxed) {
+            if p >= len && done {
                 cb.playing.store(false, Ordering::Relaxed);
             }
         },
@@ -1702,6 +1934,7 @@ fn new_shared(
         dsp_input: Mutex::new(dsp_input),
         vol: AtomicU32::new(settings.vol_gain.to_bits()),
         rg_gain: AtomicU32::new(1.0f32.to_bits()),
+        fx_lufs: AtomicU32::new(settings.fx_lufs.unwrap_or(f32::NAN).to_bits()),
         pending_rg: AtomicU32::new(1.0f32.to_bits()),
         pending_rg_at: AtomicUsize::new(usize::MAX),
         seg_starts: Mutex::new(vec![0]),
@@ -1977,6 +2210,28 @@ impl Engine {
         self.settings.lock().unwrap().vol_gain = gain;
         if let Some(sh) = self.shared.0.lock().unwrap().as_ref() {
             sh.vol.store(gain.to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    /// Set the effects chain and speed (sanitized). Glides in on the audio thread.
+    pub fn set_fx(&self, fx: crate::fx::FxSettings) {
+        self.settings.lock().unwrap().fx = fx.sanitized();
+        self.publish_dsp();
+    }
+
+    /// The effects chain currently set.
+    pub fn fx(&self) -> crate::fx::FxSettings {
+        self.settings.lock().unwrap().fx
+    }
+
+    /// The playing track's loudness (integrated LUFS, after normalization), for level
+    /// matching ahead of the non-linear effects. `None` = not measured.
+    pub fn set_fx_loudness(&self, lufs: Option<f32>) {
+        let v = lufs.filter(|v| v.is_finite());
+        self.settings.lock().unwrap().fx_lufs = v;
+        if let Some(sh) = self.shared.0.lock().unwrap().as_ref() {
+            sh.fx_lufs
+                .store(v.unwrap_or(f32::NAN).to_bits(), Ordering::Relaxed);
         }
     }
 
@@ -2568,6 +2823,7 @@ mod tests {
             parametric: crate::pro::param_eq::ParamEqParams::default(),
             advanced: crate::peq::PeqParams::default(),
             soft_clip: true,
+            fx: crate::fx::FxSettings::default(),
         };
         input.write(active_snap);
 
@@ -2668,6 +2924,74 @@ mod tests {
         sh.total.store(len, Ordering::SeqCst);
         sh.pos.store(pos, Ordering::SeqCst);
         sh
+    }
+
+    #[test]
+    fn eq_glide_reaches_its_target_and_fades_switched_off_bands_out() {
+        use crate::peq::{PeqBand, PeqKind, PeqParams};
+        let band = PeqBand {
+            enabled: true,
+            kind: PeqKind::Bell,
+            freq: 100.0,
+            gain: 6.0,
+            q: 1.0,
+            slope: 12,
+        };
+        let mut dsp = DspSnapshot {
+            mode: EqMode::Advanced,
+            advanced: PeqParams {
+                enabled: true,
+                preamp: -3.0,
+                bands: vec![band],
+            },
+            ..DspSnapshot::default()
+        };
+        let mut g = EqGlide::default();
+        // One 512-frame callback moves only part of the way: no step.
+        g.step(&dsp, 512, 44_100.0);
+        assert!(g.bands[0].gain > 0.0 && g.bands[0].gain < 6.0);
+        for _ in 0..200 {
+            g.step(&dsp, 512, 44_100.0);
+        }
+        assert_eq!(g.bands[0].gain, 6.0);
+        assert_eq!(g.p_pre, -3.0);
+        assert!(g.active(EqMode::Advanced));
+        // Bypass: the band glides to 0 dB and only then stops.
+        dsp.advanced.enabled = false;
+        g.step(&dsp, 512, 44_100.0);
+        assert!(g.bands[0].enabled && g.bands[0].gain > 0.0);
+        for _ in 0..200 {
+            g.step(&dsp, 512, 44_100.0);
+        }
+        assert!(!g.bands[0].enabled);
+        assert!(
+            !g.active(EqMode::Advanced),
+            "fully bypassed again (bit-perfect)"
+        );
+    }
+
+    #[test]
+    fn slowed_reads_lower_the_pitch_by_the_speed() {
+        // Read a 1 kHz sine at 0.8x with the callback's interpolation: 800 Hz comes out.
+        let rate = 48_000.0f32;
+        let src: Vec<f32> = (0..48_000)
+            .map(|i| (i as f32 * 1_000.0 * std::f32::consts::TAU / rate).sin())
+            .collect();
+        let mut out = Vec::new();
+        let mut fpos = 1.0f64;
+        while (fpos as usize) + 3 < src.len() {
+            let i = fpos as usize;
+            let t = (fpos - fpos.floor()) as f32;
+            out.push(hermite(src[i - 1], src[i], src[i + 1], src[i + 2], t));
+            fpos += 0.8;
+        }
+        let crossings = out.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count() as f32;
+        let hz = crossings / (out.len() as f32 / rate);
+        assert!((hz - 800.0).abs() < 2.0, "{hz} Hz");
+        // A song read at 0.8x takes 1.25x as long.
+        assert!((out.len() as f32 / src.len() as f32 - 1.25).abs() < 0.01);
+        // Interpolation is exact on straight lines.
+        assert!((hermite(0.0, 1.0, 2.0, 3.0, 0.25) - 1.25).abs() < 1e-6);
     }
 
     #[test]

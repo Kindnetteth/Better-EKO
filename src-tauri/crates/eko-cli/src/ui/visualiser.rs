@@ -1927,6 +1927,7 @@ mod tests {
                 volume: 1.0,
                 replaygain_db: eko_core::signal_path::applied_replaygain_db(None),
                 replaygain_mode: RgMode::Off,
+                effects: false,
             };
             // Reach each flag the way a real state would.
             if bits & 1 != 0 {
@@ -1997,6 +1998,7 @@ mod tests {
                 eq_active: bits & 4 != 0,
                 attenuated: bits & 8 != 0,
                 rg_active: bits & 16 != 0,
+                fx_active: false,
             };
             for (term, _) in decode_terms(&flags) {
                 let t = term.to_lowercase();

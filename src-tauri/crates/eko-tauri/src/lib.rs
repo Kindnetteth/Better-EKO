@@ -937,6 +937,8 @@ pub fn run() {
             commands::engine::engine_meters,
             commands::engine::engine_set_advanced_eq,
             commands::engine::engine_set_soft_clip,
+            commands::engine::engine_set_fx,
+            commands::engine::engine_set_fx_loudness,
             commands::engine::engine_waveform,
             commands::loudness::loudness_get,
             import::import_sources,

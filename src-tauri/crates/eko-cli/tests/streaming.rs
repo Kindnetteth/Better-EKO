@@ -128,6 +128,7 @@ fn seal(info: Option<StreamInfo>, playing: bool, volume: f64) -> SignalPath {
         volume,
         replaygain_db: signal_path::applied_replaygain_db(None),
         replaygain_mode: RgMode::Off,
+        effects: false,
     })
 }
 

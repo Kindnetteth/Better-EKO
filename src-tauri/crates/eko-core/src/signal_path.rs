@@ -43,6 +43,9 @@ pub struct SignalFlags {
     pub resampled: bool,
     /// The OS device runs at a different rate than the engine stream.
     pub os_resampled: bool,
+    /// Effects or speed (a sound profile) are changing the sound.
+    #[serde(default)]
+    pub fx_active: bool,
 }
 
 /// Single definition of the bit-perfect contract: playback is bit-perfect only when
@@ -50,7 +53,7 @@ pub struct SignalFlags {
 ///
 /// Port of the TypeScript `isBitPerfect`.
 pub fn is_bit_perfect(f: &SignalFlags) -> bool {
-    !f.eq_active && !f.attenuated && !f.rg_active && !f.resampled && !f.os_resampled
+    !f.eq_active && !f.attenuated && !f.rg_active && !f.resampled && !f.os_resampled && !f.fx_active
 }
 
 // ── Inputs ────────────────────────────────────────────────────────────────────
@@ -383,6 +386,9 @@ pub struct SealInput {
     pub replaygain_db: SealRgDb,
     /// The ReplayGain mode the user selected.
     pub replaygain_mode: RgMode,
+    /// Effects or speed from a sound profile are audible.
+    #[serde(default)]
+    pub effects: bool,
 }
 
 // ── Output ────────────────────────────────────────────────────────────────────
@@ -521,6 +527,7 @@ pub fn derive(input: &SealInput) -> SignalPath {
         rg_active: input.replaygain_db.get().is_some(),
         resampled: info.is_some_and(|i| i.src_rate > 0 && i.src_rate != i.rate),
         os_resampled: info.is_some_and(|i| i.dev_rate > 0 && i.dev_rate != i.rate),
+        fx_active: input.effects,
     };
     let pure = is_bit_perfect(&flags);
 
@@ -576,6 +583,7 @@ pub fn derive(input: &SealInput) -> SignalPath {
                 (true, Some(db)) => format!("Normalized {} dB", to_fixed_1(db)),
                 _ => String::new(),
             },
+            if flags.fx_active { "Effects" } else { "" }.to_string(),
         ])
     };
 
@@ -592,6 +600,7 @@ pub fn derive(input: &SealInput) -> SignalPath {
             if flags.eq_active { "EQ" } else { "" }.to_string(),
             if flags.attenuated { "VOLUME" } else { "" }.to_string(),
             if flags.rg_active { "NORMALIZED" } else { "" }.to_string(),
+            if flags.fx_active { "EFFECTS" } else { "" }.to_string(),
         ]);
         // Unreachable given `pure`: every modifier that clears `pure` contributes a
         // label above. Kept as the TypeScript's defensive fallback so the seal can
@@ -686,6 +695,21 @@ mod tests {
     }
 
     #[test]
+    fn effects_engaged_are_not_bit_perfect_and_say_so() {
+        assert!(!is_bit_perfect(&SignalFlags {
+            fx_active: true,
+            ..Default::default()
+        }));
+        let p = derive(&SealInput {
+            effects: true,
+            ..clean_input()
+        });
+        assert!(!p.pure);
+        assert_eq!(p.seal_label, "EFFECTS");
+        assert_eq!(p.engine_label, "Effects");
+    }
+
+    #[test]
     fn any_combination_of_modifiers_is_not_bit_perfect() {
         assert!(!is_bit_perfect(&SignalFlags {
             eq_active: true,
@@ -721,6 +745,7 @@ mod tests {
             volume: 1.0,
             replaygain_db: SealRgDb::default(),
             replaygain_mode: RgMode::Off,
+            effects: false,
         }
     }
 
@@ -1338,6 +1363,7 @@ mod tests {
             volume: 1.0,
             replaygain_db: SealRgDb::default(),
             replaygain_mode: RgMode::Off,
+            effects: false,
         });
         assert_eq!(p.seal_label, "RESAMPLED");
         assert_eq!(p.src, "MP3 · 44.1 kHz · 16-bit");
