@@ -13,6 +13,7 @@ import { useSignalPath } from "../hooks/useSignalPath";
 import { UpdatePanel } from "../player/UpdatePanel";
 import { UPDATER_ENABLED } from "../store/useUpdaterStore";
 import { useDrive } from "../gdrive/useDrive";
+import { useImport } from "../import/useImport";
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "general", label: "General" },
@@ -484,6 +485,22 @@ function LibraryTab() {
 
   return (
     <>
+      <Section title="Import">
+        <Row
+          label="Playlists from another player"
+          hint="Evermusic, Apple Music / iTunes, MusicBee, or .m3u / .pls / .xspf files. Songs are matched to files on this computer or in your Google Drive."
+        >
+          <button
+            className="btn"
+            onClick={() => {
+              useSettingsStore.getState().closeSettings();
+              useImport.getState().show();
+            }}
+          >
+            Import…
+          </button>
+        </Row>
+      </Section>
       <Section title="Music folders">
         {roots.length === 0 && (
           <div className="set-empty">No folders yet. Add the folders that hold your music.</div>

@@ -1768,3 +1768,139 @@ button.np-art:hover {
 .tag.tag--ok {
   color: var(--accent);
 }
+
+/* ── Import wizard ────────────────────────────────────────────────────────── */
+.imp-card {
+  width: min(560px, calc(100vw - 64px));
+  max-height: min(600px, calc(100vh - 80px));
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 18px;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.35),
+    0 2px 8px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+}
+.imp-body {
+  padding: 4px 24px 22px;
+  overflow-y: auto;
+  min-height: 0;
+}
+.imp-sources {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.imp-source {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg2);
+  color: var(--ink);
+  cursor: pointer;
+}
+.imp-source:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.imp-source b {
+  font: 700 13px/1.2 var(--font);
+}
+.imp-source span {
+  font: 500 11.5px/1.45 var(--font);
+  color: var(--ink-3);
+}
+.imp-source.off {
+  cursor: default;
+  opacity: 0.75;
+}
+.imp-source.off b {
+  color: var(--ink-3);
+}
+.imp-listhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0 8px;
+  font: 600 12px/1 var(--font);
+  color: var(--ink-3);
+}
+.imp-lists {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.imp-list {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  font: 500 12.5px/1.3 var(--font);
+}
+label.imp-list {
+  cursor: pointer;
+}
+label.imp-list:hover {
+  background: var(--hover);
+}
+.imp-list input {
+  accent-color: var(--accent);
+}
+.imp-list__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.imp-list__count {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.imp-missing {
+  border: 0;
+  background: transparent;
+  color: #e5674e;
+  font: inherit;
+  padding: 0 0 0 4px;
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+.imp-missing-list {
+  margin: 0 0 6px 10px;
+  padding-left: 16px;
+  font: 500 11.5px/1.6 var(--font);
+  color: var(--ink-3);
+  max-height: 160px;
+  overflow-y: auto;
+}
+.imp-drive {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg2);
+  font: 500 12px/1.4 var(--font);
+}
+.imp-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+.imp-working {
+  padding: 40px 0;
+  text-align: center;
+  font: 500 13px/1.4 var(--font);
+  color: var(--ink-3);
+}

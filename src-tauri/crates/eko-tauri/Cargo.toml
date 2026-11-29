@@ -47,6 +47,8 @@ url = "2"
 # Google Drive sign-in (PKCE verifier + S256 challenge).
 rand = "0.8"
 sha2 = "0.10"
+# Import: Apple Music / iTunes / MusicBee library XML.
+plist = "1"
 tauri-plugin-updater = "2.10.1"
 tauri-plugin-process = "2.3.1"
 # Keychain integration — always compiled (multi-server credential storage is a free feature).

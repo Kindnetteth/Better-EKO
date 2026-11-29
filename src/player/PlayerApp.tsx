@@ -3,6 +3,7 @@ import { useNativeMenu, useLicenseStore, VisualizerOverlay as ProVisualizerOverl
 import { useSleepTimerMenu } from "../hooks/useSleepTimerMenu";
 import { ThemeHost } from "./ThemeHost";
 import { SettingsPanel } from "../windows/SettingsPanel";
+import { ImportWizard } from "../import/ImportWizard";
 import { MilkdropOverlay } from "./visualizer/MilkdropOverlay";
 import "./neu.css";
 import "./eko.css";
@@ -33,6 +34,7 @@ export function PlayerApp() {
     <div className="app" data-theme={theme} data-accent={accent} data-skin={skin}>
       <ThemeHost />
       <SettingsPanel />
+      <ImportWizard />
       {isPro ? <ProVisualizerOverlay /> : <MilkdropOverlay />}
     </div>
   );

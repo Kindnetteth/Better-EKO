@@ -12,6 +12,7 @@ import { usePlayerStore } from "../store/usePlayerStore";
 const ITEMS: ([string, string, string?] | "sep" | ["label", string])[] = [
   ["file:open", "Open files…", shortcut("O")],
   ["file:add-folder", "Add folder to library…", shortcut("Shift+O")],
+  ["file:import", "Import playlists…"],
   "sep",
   ["visualizer:on", "Visualizer", "V"],
   ["window:mini", "Mini player"],

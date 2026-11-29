@@ -4,6 +4,7 @@ mod commands;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod media;
 mod gdrive;
+mod import;
 mod player;
 mod stream;
 
@@ -556,6 +557,13 @@ fn build_file_menu(app: &tauri::AppHandle) -> tauri::Result<Submenu<tauri::Wry>>
             true,
             Some("CmdOrCtrl+Shift+O"),
         )?)
+        .item(&MenuItem::with_id(
+            app,
+            "file:import",
+            "Import Playlists…",
+            true,
+            None::<&str>,
+        )?)
         .separator()
         .item(&PredefinedMenuItem::close_window(app, None)?)
         .build()
@@ -943,6 +951,8 @@ pub fn run() {
             gdrive::gdrive_remove_downloads,
             gdrive::gdrive_cache_size,
             gdrive::gdrive_clear_cache,
+            import::import_sources,
+            import::import_read,
             commands::engine::engine_set_eq,
             commands::engine::engine_set_eq_mode,
             commands::engine::engine_set_volume,

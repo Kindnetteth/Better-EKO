@@ -17,6 +17,7 @@ import { useSettingsStore } from "./store/useSettingsStore";
 import { startAutoReconnect } from "./subsonic/reconnect";
 import { useVisualizerStore } from "./player/visualizer/useVisualizerStore";
 import { startNormalization } from "./audio/normalize";
+import { useImport } from "./import/useImport";
 import { startDriveEvents } from "./gdrive/useDrive";
 
 const isAudioPath = (p: string) =>
@@ -296,6 +297,7 @@ function App() {
       if (id === "settings:open") useSettingsStore.getState().openSettings();
       else if (id === "settings:about") useSettingsStore.getState().openSettings("about");
       else if (id === "window:mini") useUiStore.getState().toggleCompact();
+      else if (id === "file:import") useImport.getState().show();
       else if (id === "file:open") void pickAudioFiles().then(openFiles);
       else if (id === "file:add-folder")
         void useLocal

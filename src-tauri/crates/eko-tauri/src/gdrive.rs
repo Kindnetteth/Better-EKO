@@ -344,7 +344,11 @@ pub fn access_token(app: &AppHandle, email: &str) -> Result<String, String> {
             "Google signed {email} out. Reconnect it in Settings ▸ Google Drive."
         ));
     }
-    let tok: TokenResponse = resp.error_for_status().map_err(safe)?.json().map_err(safe)?;
+    let tok: TokenResponse = resp
+        .error_for_status()
+        .map_err(safe)?
+        .json()
+        .map_err(safe)?;
     drive.tokens.lock().unwrap().insert(
         email.to_string(),
         (
@@ -722,16 +726,26 @@ pub struct Found {
 pub async fn gdrive_find(app: AppHandle, ids: Vec<String>) -> Result<Vec<Option<Found>>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let accts = accounts(&app);
-        ids.iter()
-            .map(|id| {
-                accts.iter().find_map(|a| {
-                    get_file(&app, &a.email, id).map(|file| Found {
-                        account: a.email.clone(),
-                        file,
-                    })
+        let find = |id: &String| {
+            accts.iter().find_map(|a| {
+                get_file(&app, &a.email, id).map(|file| Found {
+                    account: a.email.clone(),
+                    file,
                 })
             })
-            .collect()
+        };
+        // A few lookups at a time: an imported playlist can hold hundreds of Drive songs.
+        let chunk = ids.len().div_ceil(8).max(1);
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = ids
+                .chunks(chunk)
+                .map(|part| scope.spawn(move || part.iter().map(find).collect::<Vec<_>>()))
+                .collect();
+            workers
+                .into_iter()
+                .flat_map(|w| w.join().unwrap_or_default())
+                .collect()
+        })
     })
     .await
     .map_err(|e| e.to_string())
