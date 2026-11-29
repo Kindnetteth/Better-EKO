@@ -1,5 +1,6 @@
 import { formatTime } from "../lib/format";
 import { LocalCover } from "./LocalCover";
+import { hasCover } from "../lib/coverCache";
 import { Marquee } from "./Marquee";
 import { useContextMenu, type MenuItem } from "./ContextMenu";
 import {
@@ -70,12 +71,36 @@ function Art({ url, path }: { url?: string | null; path?: string }) {
   return <>{url ? <img src={url} alt="" /> : path ? <LocalCover path={path} /> : null}</>;
 }
 
-/** A playlist cover: its first four distinct album covers, or one cover if it has fewer. */
+/** The first four of `items` that actually have artwork (server covers always count). */
+function useCovered(items: { path?: string; url?: string | null }[]) {
+  const key = items.map((m) => m.url ?? m.path ?? "").join("|");
+  const [found, setFound] = useState<{ key: string; list: typeof items }>({ key: "", list: [] });
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const list: typeof items = [];
+      for (const m of items) {
+        if (list.length === 4) break;
+        if (m.url || (m.path && (await hasCover(m.path)))) list.push(m);
+      }
+      if (alive) setFound({ key, list });
+    })();
+    return () => {
+      alive = false;
+    };
+    // `key` captures `items`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return found.key === key ? found.list : [];
+}
+
+/** A playlist cover: four album covers that have art, one if fewer, the default if none. */
 function Mosaic({ items }: { items: { path?: string; url?: string | null }[] }) {
-  if (items.length < 4) return <Art url={items[0]?.url} path={items[0]?.path} />;
+  const covered = useCovered(items);
+  if (covered.length < 4) return <Art url={covered[0]?.url} path={covered[0]?.path} />;
   return (
     <div className="mosaic">
-      {items.map((m, i) => (
+      {covered.map((m, i) => (
         <div key={i} className="mosaic-cell">
           <Art url={m.url} path={m.path} />
         </div>

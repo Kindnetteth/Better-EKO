@@ -490,7 +490,8 @@ struct Shared {
     /// scope) and the FFT feeds. Nobody polling → that work is skipped.
     want_meters_until: std::sync::atomic::AtomicU64,
     want_spectrum_until: std::sync::atomic::AtomicU64,
-    samples: Mutex<Vec<f32>>,
+    /// Decoded PCM, chunked (see `crate::sample_store`). Absolute sample positions.
+    samples: Mutex<crate::sample_store::SampleStore>,
     /// Lock-free DSP parameter handoff.
     dsp_input: Mutex<triple_buffer::Input<DspSnapshot>>,
     vol: AtomicU32,
@@ -1375,7 +1376,9 @@ fn decode_and_play(
                 let steady = env >= 1.0 && g_vol == vol && g_rg == rg;
                 if p + out_ch <= len {
                     if bit_perfect && steady {
-                        frame.copy_from_slice(&buf[p..p + out_ch]);
+                        for (c, s) in frame.iter_mut().enumerate() {
+                            *s = buf.get(p + c);
+                        }
                         for &v in frame.iter() {
                             tap.put(t, v);
                             t += 1;
@@ -1383,7 +1386,7 @@ fn decode_and_play(
                     } else {
                         for c in 0..out_ch {
                             let cc = c.min(MAX_CH - 1);
-                            let mut x = buf[p + c];
+                            let mut x = buf.get(p + c);
                             if eq_active {
                                 x *= pre;
                                 for b in 0..n_coeffs {
@@ -1581,6 +1584,8 @@ fn decode_and_play(
             }
         }
 
+        release_played(&shared);
+
         if last_analyze.elapsed() >= Duration::from_millis(33) {
             analyze(&shared, &fft, &mut fbuf, &mut meters, &mut win_buf);
             last_analyze = Instant::now();
@@ -1655,6 +1660,17 @@ fn decode_and_play(
     }
 }
 
+/// Free tracks that have finished playing in this gapless session. A seek never goes back
+/// before the current track's start, and "previous track" starts a new session, so audio
+/// before that point is never read again. Returns the chunks freed.
+fn release_played(shared: &Shared) -> usize {
+    let start = {
+        let starts = shared.seg_starts.lock().unwrap();
+        starts[segment_at(&starts, shared.pos.load(Ordering::SeqCst))]
+    };
+    shared.samples.lock().unwrap().release_before(start)
+}
+
 fn stop_current(engine: &Engine) {
     if let Some(tx) = engine.cmd.lock().unwrap().take() {
         let _ = tx.send(Cmd::Stop);
@@ -1682,7 +1698,7 @@ fn new_shared(
         meters: Mutex::new(crate::meters::Published::default()),
         want_meters_until: std::sync::atomic::AtomicU64::new(0),
         want_spectrum_until: std::sync::atomic::AtomicU64::new(0),
-        samples: Mutex::new(Vec::new()),
+        samples: Mutex::new(crate::sample_store::SampleStore::new()),
         dsp_input: Mutex::new(dsp_input),
         vol: AtomicU32::new(settings.vol_gain.to_bits()),
         rg_gain: AtomicU32::new(1.0f32.to_bits()),
@@ -2652,6 +2668,30 @@ mod tests {
         sh.total.store(len, Ordering::SeqCst);
         sh.pos.store(pos, Ordering::SeqCst);
         sh
+    }
+
+    #[test]
+    fn a_gapless_session_frees_played_tracks_and_keeps_the_current_one() {
+        use crate::sample_store::CHUNK;
+        // Three tracks of 4 chunks each; the playhead is inside the third.
+        let t = CHUNK * 4;
+        let sh = session(
+            &[0, t, 2 * t],
+            &[("a", 16), ("b", 16), ("c", 16)],
+            3 * t,
+            2 * t + 10,
+        );
+        assert_eq!(release_played(&sh), 8, "both finished tracks are freed");
+        let store = sh.samples.lock().unwrap();
+        assert_eq!(
+            store.resident_chunks(),
+            4,
+            "only the playing track stays in memory"
+        );
+        assert_eq!(store.len(), 3 * t, "positions are unchanged");
+        drop(store);
+        // Seeking anywhere in the current track still reads real audio.
+        assert_eq!(release_played(&sh), 0);
     }
 
     #[test]

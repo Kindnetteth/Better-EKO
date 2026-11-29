@@ -1,47 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-
-// Embedded covers, read once per file and cached by path.
-const cache = new Map<string, string | null>();
-const pending = new Map<string, Promise<string | null>>();
-
-// A long Tracks list would otherwise ask for hundreds of covers at once; read a few at a
-// time, newest requests first (they're what the user is looking at).
-const MAX_PARALLEL = 4;
-let active = 0;
-const queue: (() => void)[] = [];
-function schedule<T>(job: () => Promise<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const run = () => {
-      active++;
-      job()
-        .then(resolve, reject)
-        .finally(() => {
-          active--;
-          queue.pop()?.();
-        });
-    };
-    if (active < MAX_PARALLEL) run();
-    else queue.push(run);
-  });
-}
-
-function readCover(path: string): Promise<string | null> {
-  if (cache.has(path)) return Promise.resolve(cache.get(path) ?? null);
-  let p = pending.get(path);
-  if (!p) {
-    p = schedule(() => invoke<string | null>("read_cover", { path }))
-      .then((d) => d ?? null)
-      .catch(() => null)
-      .then((d) => {
-        cache.set(path, d);
-        pending.delete(path);
-        return d;
-      });
-    pending.set(path, p);
-  }
-  return p;
-}
+import { cache, readCover } from "../lib/coverCache";
 
 /**
  * The embedded cover art of a local file (or nothing if it has none). Loads only once it

@@ -13,4 +13,5 @@ pub mod player;
 #[cfg(feature = "pro")]
 pub mod pro;
 pub mod queue;
+pub mod sample_store;
 pub mod signal_path;

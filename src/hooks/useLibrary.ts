@@ -104,7 +104,8 @@ function playShuffled(tracks: Track[]) {
 const playNext = (t: Track[]) => t.length && usePlayerStore.getState().playNext(t);
 const addToQueue = (t: Track[]) => t.length && usePlayerStore.getState().addToQueue(t);
 
-/** Distinct album covers among `tracks`, for a 2×2 mosaic. */
+/** Distinct album covers among `tracks`: candidates for a 2×2 mosaic. The view keeps the
+ *  first four that actually have artwork (see `Mosaic`). */
 function mosaicOf(tracks: Track[], albumCoverPath: (t: Track) => string | undefined) {
   const seen = new Set<string>();
   const out: { path?: string; url?: string | null }[] = [];
@@ -115,7 +116,7 @@ function mosaicOf(tracks: Track[], albumCoverPath: (t: Track) => string | undefi
     out.push(
       t.coverUrl ? { url: coverAt(t.coverUrl, 300) } : { path: albumCoverPath(t) ?? t.path },
     );
-    if (out.length === 4) break;
+    if (out.length === 24) break;
   }
   return out;
 }
