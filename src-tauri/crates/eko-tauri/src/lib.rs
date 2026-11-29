@@ -588,6 +588,10 @@ struct PendingOpen {
     /// Files sent with `--play-next` (Explorer's "Play next in EKO" verb).
     next: Mutex<Vec<String>>,
     ready: std::sync::atomic::AtomicBool,
+    /// Set once `setup` has created the windows. Before that nothing may build one: at a
+    /// cold launch from Finder the "open documents" event arrives BEFORE setup, and a main
+    /// window created then made setup fail ("a webview with label `main` already exists").
+    launched: std::sync::atomic::AtomicBool,
 }
 
 fn is_supported_audio(path: &std::path::Path) -> bool {
@@ -601,11 +605,12 @@ fn deliver_open_files(app: &tauri::AppHandle, paths: Vec<String>, next: bool) {
     if paths.is_empty() {
         return;
     }
-    // "Play next" from Explorer doesn't steal focus from whatever you were doing.
-    if !next {
+    let state = app.state::<PendingOpen>();
+    // "Play next" from Explorer doesn't steal focus from whatever you were doing. While
+    // launching, the window shows itself; files just wait for the frontend.
+    if !next && state.launched.load(std::sync::atomic::Ordering::SeqCst) {
         show_main_window(app);
     }
-    let state = app.state::<PendingOpen>();
     if state.ready.load(std::sync::atomic::Ordering::SeqCst) {
         let event = if next {
             "play-next-files"
@@ -647,6 +652,14 @@ fn show_main_window(app: &tauri::AppHandle) {
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();
+        return;
+    }
+    // Rebuild only a window that existed and was destroyed — never one setup has yet to
+    // create (see `PendingOpen::launched`).
+    let launched = app
+        .try_state::<PendingOpen>()
+        .is_some_and(|s| s.launched.load(std::sync::atomic::Ordering::SeqCst));
+    if !launched {
         return;
     }
     if let Some(cfg) = app.config().app.windows.iter().find(|w| w.label == "main") {
@@ -882,6 +895,10 @@ pub fn run() {
             // is verbatim what `OfflineCache::init` used to run against the handle —
             // changing it would silently relocate every existing user's offline library.
             // `init` still appends the `offline/` subdirectory itself.
+            h.state::<PendingOpen>()
+                .launched
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+
             #[cfg(feature = "pro")]
             app.manage(eko_core::pro::offline::OfflineCache::init(
                 h.path()

@@ -173,6 +173,8 @@ pub struct PlayerCore {
     error: Option<String>,
     /// Unopenable items skipped in a row during auto-advance (see `MAX_SKIPS`).
     skips: u32,
+    /// The queue played out to its end. The next Play starts again from the top.
+    finished: bool,
     rng: u64,
 }
 
@@ -196,6 +198,7 @@ impl PlayerCore {
             answer: None,
             rg: ReplayGainDecision::default(),
             resume: None,
+            finished: false,
             stop_after_current: false,
             scrobbled: false,
             sleep_deadline_ms: None,
@@ -367,6 +370,7 @@ impl PlayerCore {
         self.detached = None;
         self.answer = None;
         self.resume = None;
+        self.finished = false;
         self.error = None;
         // A track someone chose is not the one the sleep timer was waiting to finish.
         self.stop_after_current = false;
@@ -395,6 +399,11 @@ impl PlayerCore {
 
     /// With no session: the queue's position, else the top.
     fn start_from_rest(&mut self) -> Vec<Effect> {
+        // After the last song finished, Play starts the queue over — unless the slider was
+        // moved since (a remembered position), which plays that song from there.
+        if self.finished && self.resume.is_none() && !self.queue.is_empty() {
+            return self.start(0, 0);
+        }
         match self.queue.current().map(|e| e.uid.clone()) {
             Some(uid) => self.start_uid(&uid),
             None if !self.queue.is_empty() => self.start(0, 0),
@@ -738,6 +747,9 @@ impl PlayerCore {
                 self.stop()
             }
             EndReason::QueueEnd | EndReason::None => {
+                if !self.stop_after_current {
+                    self.finished = true;
+                }
                 if self.stop_after_current {
                     // The sleep timer's end of track: stop here, but leave the queue on
                     // what would have played next so that Play carries on from it.
@@ -1184,6 +1196,29 @@ mod tests {
         assert!(fx.contains(&Effect::SetGain { db: None }));
         assert_eq!(c.snapshot(&playing("b", 10), 0).index, Some(1));
         assert!(c.tick(&playing("b", 20), 0).is_empty(), "announced twice");
+    }
+
+    #[test]
+    fn play_after_the_queue_played_out_starts_from_the_top() {
+        let mut c = core_playing(&["a", "b", "c"], "c");
+        let ended = SessionView {
+            playing: false,
+            end: EndReason::QueueEnd,
+            ..playing("c", 200_000)
+        };
+        c.tick(&ended, 0);
+        assert_eq!(
+            started(&c.command(Command::Toggle, &idle(), 0)),
+            Some(("a", 0))
+        );
+        // …but moving the slider back on the last song first plays that song from there.
+        let mut c = core_playing(&["a", "b", "c"], "c");
+        c.tick(&ended, 0);
+        c.command(Command::Seek { ms: 90_000 }, &idle(), 0);
+        assert_eq!(
+            started(&c.command(Command::Toggle, &idle(), 0)),
+            Some(("c", 90_000))
+        );
     }
 
     #[test]

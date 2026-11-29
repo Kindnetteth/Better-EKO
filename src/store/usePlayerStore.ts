@@ -835,7 +835,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     // The engine remembers a slider move made while nothing was loaded and starts there.
     if (!engineActive && currentIndex != null && pendingResumeSec == null) {
       const { currentTime: pos, duration } = get();
-      const from = pos > 0.5 && (!duration || pos < duration - 0.5) ? pos : 0;
+      const atEnd = !!duration && pos >= duration - 0.5;
+      // The whole queue played out (last song finished, slider untouched): start over from
+      // the top, like any player. Moving the slider back first plays that song from there.
+      if (atEnd && currentIndex === tracks.length - 1) {
+        await get().playAt(0);
+        return;
+      }
+      const from = pos > 0.5 && !atEnd ? pos : 0;
       if (from === 0) await player.seek(0).catch(() => {}); // clear a stale remembered spot
       await get().playAt(currentIndex);
       set({ currentTime: from });
