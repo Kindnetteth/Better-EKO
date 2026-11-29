@@ -37,6 +37,19 @@ impl SourceResolver for AppResolver {
                 let client = self.app.state::<SubsonicClient>().current()?;
                 stream_source(client.config(), id, server)
             }
+            ItemMedia::Drive { id, account } => {
+                // A downloaded copy plays like any local file.
+                if let Some(p) = crate::gdrive::cached_path(&self.app, id) {
+                    return Some(Source::File(p.to_string_lossy().into_owned()));
+                }
+                let bearer = crate::gdrive::access_token(&self.app, account).ok()?;
+                Some(Source::AuthUrl {
+                    url: format!(
+                        "https://www.googleapis.com/drive/v3/files/{id}?alt=media&supportsAllDrives=true"
+                    ),
+                    bearer,
+                })
+            }
         }
     }
 }

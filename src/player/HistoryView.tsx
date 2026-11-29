@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { isFileTrack } from "../types";
 import { baseName } from "../lib/platform";
 import { useHistoryStore, type HistoryEntry } from "../store/useHistoryStore";
 import { usePlayerStore } from "../store/usePlayerStore";
@@ -70,6 +71,7 @@ export function HistoryView() {
       if (t.server && activeServer && t.server !== activeServer) return "Other server";
       return null;
     }
+    if (t.drive) return null;
     return missing.has(t.path) ? "File not found" : null;
   };
 
@@ -84,7 +86,7 @@ export function HistoryView() {
   );
   const shown = filtered.slice(0, limit);
   const missingCount = entries.filter(
-    (e) => !e.track.subsonicId && missing.has(e.track.path),
+    (e) => isFileTrack(e.track) && missing.has(e.track.path),
   ).length;
 
   const play = (e: HistoryEntry) => {
@@ -150,7 +152,7 @@ export function HistoryView() {
                       disabled: !!reason,
                       onSelect: () => usePlayerStore.getState().addToQueue([t]),
                     },
-                    ...(t.subsonicId
+                    ...(!isFileTrack(t)
                       ? []
                       : [
                           { separator: true as const },
@@ -178,7 +180,7 @@ export function HistoryView() {
                   <div className="hist-art" aria-hidden="true">
                     {cover ? (
                       <img src={cover} alt="" />
-                    ) : !t.subsonicId && !reason ? (
+                    ) : isFileTrack(t) && !reason ? (
                       <LocalCover path={t.path} />
                     ) : null}
                   </div>

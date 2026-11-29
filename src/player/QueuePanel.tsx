@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isFileTrack } from "../types";
 import { LocalCover } from "./LocalCover";
 import { useContextMenu } from "./ContextMenu";
 import { useQueue } from "../hooks/useQueue";
@@ -95,7 +96,7 @@ export function QueuePanel() {
                   <div className="qart">
                     {cover ? (
                       <img src={cover} alt="" />
-                    ) : t.path && !t.subsonicId ? (
+                    ) : isFileTrack(t) ? (
                       <LocalCover path={t.path} />
                     ) : null}
                   </div>

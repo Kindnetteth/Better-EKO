@@ -55,7 +55,7 @@ impl SourceResolver for Files {
     fn resolve(&self, media: &ItemMedia) -> Option<Source> {
         match media {
             ItemMedia::File { path } => Some(Source::File(path.clone())),
-            ItemMedia::Remote { .. } => None,
+            ItemMedia::Remote { .. } | ItemMedia::Drive { .. } => None,
         }
     }
 }

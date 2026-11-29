@@ -1686,3 +1686,85 @@ button.np-art:hover {
   gap: 6px;
   padding: 0 4px;
 }
+
+/* ── Google Drive ─────────────────────────────────────────────────────────── */
+.drive-head .drive-accounts,
+.drive-roots {
+  display: inline-flex;
+}
+.drive-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 0 10px;
+  flex-wrap: wrap;
+}
+.drive-crumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-width: 0;
+}
+.drive-crumb {
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: 600 12px/1.2 var(--font);
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drive-crumb:hover {
+  color: var(--ink);
+}
+.drive-crumb.on {
+  color: var(--ink);
+}
+.drive-sep {
+  color: var(--ink-3);
+  opacity: 0.6;
+  padding: 0 2px;
+}
+.drive-actions {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.drive-note {
+  font: 500 12px/1.4 var(--font);
+  color: var(--ink-3);
+  margin: 0 0 8px;
+}
+.drive-error {
+  color: #e5674e;
+}
+.drive-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.drive-row .tt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drive-ic svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+  color: var(--ink-3);
+}
+.drive-row.is-folder .drive-ic svg {
+  color: var(--accent);
+}
+.tag.tag--ok {
+  color: var(--accent);
+}

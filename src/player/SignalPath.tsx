@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isFileTrack } from "../types";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { gainFor, measureTrack, useLoudness } from "../audio/normalize";
 import { usePlayerStore } from "../store/usePlayerStore";
@@ -30,7 +31,7 @@ export function SignalPath() {
   const applied = usePlayerStore((s) => s.rgAppliedDb);
   const curPath = usePlayerStore((s) => {
     const t = s.currentIndex != null ? s.tracks[s.currentIndex] : undefined;
-    return t && !t.subsonicId ? t.path : null;
+    return t && isFileTrack(t) ? t.path : null;
   });
   const target = useSettingsStore((s) => s.normalizeTarget);
   const loud = useLoudness((s) => (curPath ? s.byPath[curPath] : undefined));

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
-import type { Track } from "../types";
+import { isFileTrack, type Track } from "../types";
 
 /**
  * Listening history: one entry per play event, newest first, persisted to localStorage.
@@ -134,7 +134,9 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
 
   removeMissing: () => {
     const missing = get().missing;
-    const entries = get().entries.filter((e) => e.track.subsonicId || !missing.has(e.track.path));
+    const entries = get().entries.filter(
+      (e) => !isFileTrack(e.track) || !missing.has(e.track.path),
+    );
     set({ entries, missing: new Set() });
     save(entries);
   },
@@ -143,7 +145,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
     const paths = [
       ...new Set(
         get()
-          .entries.filter((e) => !e.track.subsonicId)
+          .entries.filter((e) => isFileTrack(e.track))
           .map((e) => e.track.path),
       ),
     ];

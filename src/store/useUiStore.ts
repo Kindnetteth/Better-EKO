@@ -18,7 +18,8 @@ export type LibSection =
   | "playlists"
   | "offline"
   | "smart-playlists"
-  | "history";
+  | "history"
+  | "drive";
 export type LibSort = "name" | "artist" | "year";
 export type Theme = "light" | "dark";
 export type Accent = "orange" | "violet" | "blue" | "teal" | "graphite" | "cyan";

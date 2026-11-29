@@ -17,6 +17,7 @@ import { useSettingsStore } from "./store/useSettingsStore";
 import { startAutoReconnect } from "./subsonic/reconnect";
 import { useVisualizerStore } from "./player/visualizer/useVisualizerStore";
 import { startNormalization } from "./audio/normalize";
+import { startDriveEvents } from "./gdrive/useDrive";
 
 const isAudioPath = (p: string) =>
   AUDIO_EXTENSIONS.includes(p.split(".").pop()?.toLowerCase() ?? "");
@@ -99,6 +100,7 @@ function App() {
     void useLocal.getState().autoRestore();
     const stopReconnect = startAutoReconnect();
     const stopNormalize = startNormalization();
+    const stopDrive = startDriveEvents();
     // Soft clipper preference → engine (and whenever it changes).
     usePlayerStore.getState().setSoftClip(useSettingsStore.getState().softClip);
     const unSoftClip = useSettingsStore.subscribe((s, p) => {
@@ -149,6 +151,7 @@ function App() {
       unlistenNext?.();
       stopReconnect();
       stopNormalize();
+      stopDrive();
       unSoftClip();
       stopAutosave();
       void unlistenP.then((f) => f());

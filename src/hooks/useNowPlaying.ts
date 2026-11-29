@@ -2,7 +2,7 @@ import { useSettingsStore } from "../store/useSettingsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useUiStore } from "../store/useUiStore";
 import { coverAt } from "../subsonic/nativeSubsonic";
-import type { Track } from "../types";
+import { isFileTrack, type Track } from "../types";
 
 /** Current-track metadata + cover resolution for any theme's now-playing chrome. The cover
  *  source (server URL vs local embedded art path) is normalised here so renderers never
@@ -21,7 +21,7 @@ export function useNowPlaying() {
     /** Server cover art URL at the given size, or null (local art uses `coverPath`). */
     coverUrl: (size: number) => coverAt(track?.coverUrl, size),
     /** Local file path whose embedded art a `<LocalCover>` can render, or null. */
-    coverPath: track?.path && !track.subsonicId ? track.path : null,
+    coverPath: track && isFileTrack(track) ? track.path : null,
     /** Open Now Playing; when it's already open, switch between the full and simple view. */
     openDeck: () => {
       if (!track) return;

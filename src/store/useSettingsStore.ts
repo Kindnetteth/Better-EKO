@@ -17,6 +17,7 @@ export type SettingsTab =
   | "library"
   | "playback"
   | "server"
+  | "drive"
   | "about";
 
 /** What opening files from Finder ("Open With", double-click) does. */

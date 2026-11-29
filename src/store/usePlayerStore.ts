@@ -13,7 +13,7 @@ import type {
 } from "../audio/nativeEngine";
 import { coverAt } from "../subsonic/nativeSubsonic";
 import { EQ_BAND_COUNT, EQ_PRESETS, FLAT_GAINS, type EqPreset } from "../audio/constants";
-import type { ReplayGainMode, RepeatMode, Track } from "../types";
+import { isFileTrack, type ReplayGainMode, type RepeatMode, type Track } from "../types";
 import { makeRoom, sameSong, toQueueItem, withQids } from "./queueItems";
 import { useHistoryStore } from "./useHistoryStore";
 import { useSettingsStore } from "./useSettingsStore";
@@ -586,7 +586,7 @@ function pushNowPlaying() {
     title: t?.title ?? "EKO",
     artist: t ? (t.artist ?? "") : "Pick an album",
     coverUrl: coverAt(t?.coverUrl, 160) ?? "",
-    coverPath: t?.path && !t.subsonicId ? t.path : "",
+    coverPath: t && isFileTrack(t) ? t.path : "",
     theme,
     index: s.currentIndex ?? -1,
     total: s.tracks.length,

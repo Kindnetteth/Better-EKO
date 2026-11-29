@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSettingsStore } from "../store/useSettingsStore";
-import type { Track } from "../types";
+import { isFileTrack, type Track } from "../types";
 
 /**
  * Volume normalization (replaces tag-based ReplayGain).
@@ -59,7 +59,7 @@ const serverTags = new Map<
   { tg: number | null; ag: number | null; tp: number | null; ap: number | null }
 >();
 
-const isLocal = (t: Track) => !t.subsonicId && !!t.path;
+const isLocal = (t: Track) => isFileTrack(t);
 const albumKey = (t: Track) => {
   const dir = t.path.slice(0, Math.max(t.path.lastIndexOf("/"), t.path.lastIndexOf("\\")));
   return `${dir}|${t.album ?? ""}`;

@@ -9,7 +9,7 @@ import { useNowPlaying } from "../hooks/useNowPlaying";
 import { useEq } from "../hooks/useEq";
 import { useTransport } from "../hooks/useTransport";
 import { usePlayerStore } from "../store/usePlayerStore";
-import type { Track } from "../types";
+import { isFileTrack, type Track } from "../types";
 import { formatTime } from "../lib/format";
 import { useScrub } from "../hooks/useScrub";
 import { AdvancedEq } from "./AdvancedEq";
@@ -51,7 +51,11 @@ export function DeckShell() {
   const cur = np.track;
   const kind = container(cur);
   // Artist / album line, with sensible fallbacks for untagged files.
-  const folder = cur && !cur.subsonicId ? baseName(dirName(cur.path)) : undefined;
+  const folder = cur?.drive
+    ? "Google Drive"
+    : cur && isFileTrack(cur)
+      ? baseName(dirName(cur.path))
+      : undefined;
   const sub = cur
     ? [cur.artist, cur.album].filter(Boolean).join(" — ") || folder || "Unknown artist"
     : "Pick something to play";

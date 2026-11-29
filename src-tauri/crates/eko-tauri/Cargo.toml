@@ -42,8 +42,11 @@ tauri-plugin-fs = "2"
 serde.workspace = true
 serde_json.workspace = true
 base64 = "0.22"
-reqwest = { version = "0.12", features = ["blocking"] }
+reqwest = { version = "0.12", features = ["blocking", "json"] }
 url = "2"
+# Google Drive sign-in (PKCE verifier + S256 challenge).
+rand = "0.8"
+sha2 = "0.10"
 tauri-plugin-updater = "2.10.1"
 tauri-plugin-process = "2.3.1"
 # Keychain integration — always compiled (multi-server credential storage is a free feature).

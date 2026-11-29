@@ -11,6 +11,7 @@ name: Release
 #
 # Required repository secrets (Settings ▸ Secrets and variables ▸ Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           — contents of dev-keys/updater.key
+#   EKO_GOOGLE_CLIENT_ID / _SECRET      — optional Google Drive OAuth "Desktop app" client
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  — only if you set a password on the key (leave unset;
 #                                         GitHub doesn't allow empty secrets)
 on:
@@ -90,6 +91,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Google Drive sign-in key (OAuth "Desktop app" client), embedded at compile time.
+          # Optional: without it, users add their own key in Settings ▸ Google Drive.
+          EKO_GOOGLE_CLIENT_ID: ${{ secrets.EKO_GOOGLE_CLIENT_ID }}
+          EKO_GOOGLE_CLIENT_SECRET: ${{ secrets.EKO_GOOGLE_CLIENT_SECRET }}
         with:
           releaseId: ${{ github.event.release.id }}
           args: ${{ matrix.args }}

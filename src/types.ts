@@ -48,6 +48,9 @@ export interface Track extends TrackMetadata {
   /** This slot in the play queue. The same song queued twice has two. Set by `withQids`. */
   qid?: string;
   subsonicId?: string;
+  /** A file in a connected Google Drive (streamed, or played from its downloaded copy).
+   *  Its `path` is a stable `gdrive://<id>/<name>` address, never a real file. */
+  drive?: { id: string; account: string };
   mime?: string;
   coverArt?: string; // Subsonic cover-art id (for now-playing art)
 
@@ -66,3 +69,7 @@ export interface Track extends TrackMetadata {
 }
 
 export type RepeatMode = "off" | "all" | "one";
+
+/** A real file on this computer (not a server or Google Drive track). */
+export const isFileTrack = (t: Pick<Track, "subsonicId" | "drive" | "path">): boolean =>
+  !t.subsonicId && !t.drive && !!t.path;

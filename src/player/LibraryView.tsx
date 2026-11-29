@@ -7,18 +7,19 @@ import { OfflineView, SmartPlaylistsView } from "@pro";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { HistoryView } from "./HistoryView";
+import { DriveView } from "./DriveView";
 import { useLocal } from "../local/useLocal";
 import { useLocalPlaylists } from "../local/useLocalPlaylists";
 import { useSubsonic } from "../subsonic/useSubsonic";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useUiStore } from "../store/useUiStore";
-import type { Track } from "../types";
+import { isFileTrack, type Track } from "../types";
 
 /** Local paths among `tracks` that are missing on disk (moved / deleted). Read-only check. */
 function useMissing(tracks: Track[] | undefined): Set<string> {
   const [missing, setMissing] = useState<Set<string>>(new Set());
   useEffect(() => {
-    const paths = (tracks ?? []).filter((t) => !t.subsonicId && t.path).map((t) => t.path);
+    const paths = (tracks ?? []).filter(isFileTrack).map((t) => t.path);
     if (paths.length === 0) {
       setMissing(new Set());
       return;
@@ -145,6 +146,7 @@ export function LibraryView() {
 
   // ---- history (independent of the source) ----
   if (section === "history") return <HistoryView />;
+  if (section === "drive") return <DriveView />;
 
   // ---- offline section (Pro) ----
   if (section === "offline") return <OfflineView />;
