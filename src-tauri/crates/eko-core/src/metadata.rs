@@ -81,10 +81,21 @@ pub fn read_metadata(path: String) -> Result<TrackMetadata, String> {
 
     if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
         meta.title = tag.title().map(|s| s.to_string());
-        meta.artist = tag.artist().map(|s| s.to_string());
+        // Multi-value frames (ID3v2.4, Vorbis) can arrive joined by NULs: show them as a list.
+        let clean = |s: &str| {
+            s.split('\0')
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        meta.artist = tag.artist().map(|s| clean(&s)).filter(|s| !s.is_empty());
         meta.album = tag.album().map(|s| s.to_string());
         meta.track = tag.track();
-        meta.album_artist = tag.get_string(&ItemKey::AlbumArtist).map(|s| s.to_string());
+        meta.album_artist = tag
+            .get_string(&ItemKey::AlbumArtist)
+            .map(clean)
+            .filter(|s| !s.is_empty());
         // Some files keep album artist only — fall back to it.
         if meta.artist.is_none() {
             meta.artist = meta.album_artist.clone();
@@ -131,7 +142,12 @@ fn probe_stream_only(p: &Path, path: &str) -> Option<TrackMetadata> {
         hint.with_extension(ext);
     }
     let probed = symphonia::default::get_probe()
-        .format(&hint, mss, &FormatOptions::default(), &MetadataOptions::default())
+        .format(
+            &hint,
+            mss,
+            &FormatOptions::default(),
+            &MetadataOptions::default(),
+        )
         .ok()?;
     let track = probed.format.default_track()?;
     let cp = &track.codec_params;
@@ -142,7 +158,10 @@ fn probe_stream_only(p: &Path, path: &str) -> Option<TrackMetadata> {
     };
     Some(TrackMetadata {
         path: path.to_string(),
-        title: p.file_stem().and_then(|s| s.to_str()).map(|s| s.to_string()),
+        title: p
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .map(|s| s.to_string()),
         duration,
         sample_rate: rate,
         channels: cp.channels.map(|c| c.count() as u8),

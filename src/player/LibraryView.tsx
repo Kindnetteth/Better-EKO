@@ -1,5 +1,6 @@
 import { formatTime } from "../lib/format";
-import { LocalCover } from "./LocalCover";
+import { LocalCover, FirstCover } from "./LocalCover";
+import type { MosaicItem } from "../hooks/useLibrary";
 import { hasCover } from "../lib/coverCache";
 import { Marquee } from "./Marquee";
 import { useContextMenu, type MenuItem } from "./ContextMenu";
@@ -67,22 +68,33 @@ const totalTime = (tracks: Track[]) => {
 };
 
 /** Cover art: a server URL or a local file's embedded art (the slot draws the default). */
-function Art({ url, path }: { url?: string | null; path?: string }) {
-  return <>{url ? <img src={url} alt="" /> : path ? <LocalCover path={path} /> : null}</>;
+function Art({ url, path, paths }: { url?: string | null; path?: string; paths?: string[] }) {
+  if (url) return <img src={url} alt="" />;
+  if (paths?.length) return <FirstCover paths={paths} />;
+  return path ? <LocalCover path={path} /> : null;
 }
 
-/** The first four of `items` that actually have artwork (server covers always count). */
-function useCovered(items: { path?: string; url?: string | null }[]) {
+/** Up to four of `items` that actually have artwork, from different albums when possible. */
+function useCovered(items: MosaicItem[]) {
   const key = items.map((m) => m.url ?? m.path ?? "").join("|");
-  const [found, setFound] = useState<{ key: string; list: typeof items }>({ key: "", list: [] });
+  const [found, setFound] = useState<{ key: string; list: MosaicItem[] }>({ key: "", list: [] });
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const list: typeof items = [];
+      const list: MosaicItem[] = [];
+      const extra: MosaicItem[] = [];
+      const groups = new Set<string>();
       for (const m of items) {
         if (list.length === 4) break;
-        if (m.url || (m.path && (await hasCover(m.path)))) list.push(m);
+        if (!(m.url || (m.path && (await hasCover(m.path))))) continue;
+        if (m.group && groups.has(m.group)) extra.push(m);
+        else {
+          if (m.group) groups.add(m.group);
+          list.push(m);
+        }
       }
+      // Fewer than four albums: other covered songs before the default.
+      while (list.length < 4 && extra.length) list.push(extra.shift()!);
       if (alive) setFound({ key, list });
     })();
     return () => {
@@ -94,15 +106,15 @@ function useCovered(items: { path?: string; url?: string | null }[]) {
   return found.key === key ? found.list : [];
 }
 
-/** A playlist cover: four album covers that have art, one if fewer, the default if none. */
-function Mosaic({ items }: { items: { path?: string; url?: string | null }[] }) {
+/** A playlist cover: a 2×2 of songs that have art; missing tiles show the default art. */
+function Mosaic({ items }: { items: MosaicItem[] }) {
   const covered = useCovered(items);
-  if (covered.length < 4) return <Art url={covered[0]?.url} path={covered[0]?.path} />;
+  if (covered.length === 0) return null;
   return (
     <div className="mosaic">
-      {covered.map((m, i) => (
+      {[0, 1, 2, 3].map((i) => (
         <div key={i} className="mosaic-cell">
-          <Art url={m.url} path={m.path} />
+          {covered[i] && <Art url={covered[i].url} path={covered[i].path} />}
         </div>
       ))}
     </div>
@@ -473,7 +485,6 @@ export function LibraryView() {
           paused={!isPlaying}
           gone={gone}
           albumArtist={d?.kind === "album" ? d.artist : undefined}
-          coverPath={lib.albumCoverPath(t)}
           albumName={lib.albumNameOf(t)}
           onPlay={() => {
             // Skip unavailable files so one moved file can't break the run.
@@ -515,7 +526,7 @@ export function LibraryView() {
       onContextMenu={openMenu(lib.albumMenuItems(c))}
     >
       <div className="cover">
-        <Art url={c.cover} path={c.localPath} />
+        <Art url={c.cover} path={c.localPath} paths={c.coverPaths} />
         <button
           className="card-play"
           aria-label={`Play ${c.name}`}
@@ -577,7 +588,7 @@ export function LibraryView() {
               isPl ? (
                 <Mosaic items={detail.mosaic ?? []} />
               ) : (
-                <Art url={detail.cover} path={detail.coverPath} />
+                <Art url={detail.cover} path={detail.coverPath} paths={detail.coverPaths} />
               )
             }
             onPlay={detail.tracks.length ? () => lib.playFrom(detail.tracks, 0) : undefined}
@@ -634,7 +645,7 @@ export function LibraryView() {
                 )}
               </>
             }
-            art={<Art url={info?.cover} path={info?.coverPath} />}
+            art={<Art url={info?.cover} path={info?.coverPath} paths={info?.coverPaths} />}
             onPlay={() => void lib.tracksOfArtist(artist).then((t) => lib.playFrom(t, 0))}
             onShuffle={() => void lib.tracksOfArtist(artist).then(lib.playShuffled)}
             onMore={openAt(more.slice(2))}
@@ -681,7 +692,7 @@ export function LibraryView() {
                 onContextMenu={openMenu(lib.artistMenuItems(a.name))}
               >
                 <div className="cover round">
-                  <Art url={a.cover} path={a.coverPath} />
+                  <Art url={a.cover} path={a.coverPath} paths={a.coverPaths} />
                 </div>
                 <Marquee className="ct" text={a.name} hover />
                 <div className="ca">

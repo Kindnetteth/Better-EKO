@@ -33,6 +33,8 @@ export interface LibraryCard {
   sub: string;
   cover: string | null;
   localPath?: string;
+  /** Local: songs to take the cover from (the first one that has art). */
+  coverPaths?: string[];
   year?: number;
 }
 export type DetailKind = "album" | "playlist" | "folder";
@@ -42,8 +44,9 @@ export interface LibraryDetail {
   artist: string;
   cover: string | null;
   coverPath?: string;
+  coverPaths?: string[];
   /** Up to four cover sources for a playlist mosaic (local paths or server URLs). */
-  mosaic?: { path?: string; url?: string | null }[];
+  mosaic?: MosaicItem[];
   tracks: Track[];
   /** Set when the detail is a LOCAL playlist (editable, reorderable). */
   localPlaylistId?: string;
@@ -61,12 +64,13 @@ export interface LibraryArtist {
   songs: number;
   cover: string | null;
   coverPath?: string;
+  coverPaths?: string[];
 }
 export interface LibraryPlaylist {
   id: string;
   name: string;
   songCount: number;
-  mosaic: { path?: string; url?: string | null }[];
+  mosaic: MosaicItem[];
 }
 /** What the current source can actually show — a theme can't silently lose a feature. */
 export interface LibraryCapabilities {
@@ -106,19 +110,25 @@ const addToQueue = (t: Track[]) => t.length && usePlayerStore.getState().addToQu
 
 /** Distinct album covers among `tracks`: candidates for a 2×2 mosaic. The view keeps the
  *  first four that actually have artwork (see `Mosaic`). */
-function mosaicOf(tracks: Track[], albumCoverPath: (t: Track) => string | undefined) {
+function mosaicOf(tracks: Track[]): MosaicItem[] {
   const seen = new Set<string>();
-  const out: { path?: string; url?: string | null }[] = [];
+  const out: MosaicItem[] = [];
   for (const t of tracks) {
-    const key = t.coverUrl ?? albumCoverPath(t) ?? t.path;
+    const key = t.coverUrl ?? t.path;
     if (!key || seen.has(key)) continue;
     seen.add(key);
-    out.push(
-      t.coverUrl ? { url: coverAt(t.coverUrl, 300) } : { path: albumCoverPath(t) ?? t.path },
-    );
-    if (out.length === 24) break;
+    // Songs, not albums: a song without art never borrows another song's cover.
+    const group = `${(t.album ?? "").trim().toLowerCase()}|${(t.artist ?? "").trim().toLowerCase()}`;
+    out.push(t.coverUrl ? { url: coverAt(t.coverUrl, 300), group } : { path: t.path, group });
+    if (out.length === 64) break;
   }
   return out;
+}
+export interface MosaicItem {
+  path?: string;
+  url?: string | null;
+  /** Album identity: the mosaic prefers four different albums. */
+  group?: string;
 }
 
 const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
@@ -165,6 +175,7 @@ export function useLibrary() {
 
   const serverSearchActive = source === "server" && !!query && searchResults !== null;
   const localAlbums = useLocal((s) => s.albums);
+  const localRoots = useLocal((s) => s.roots);
   const localStatus = useLocal((s) => s.status);
   const localRoot = useLocal((s) => s.rootName);
 
@@ -191,17 +202,6 @@ export function useLibrary() {
     .map((e) => (e.kind === "artist" ? `a:${e.name}` : `d:${e.detail.kind}:${e.detail.name}`))
     .join("/")}`;
 
-  // Local: every track's album cover source (the album's first track), so a Tracks list
-  // reads one embedded cover per album instead of one per song.
-  const albumCoverByPath = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const a of localAlbums) {
-      const first = a.tracks[0]?.path;
-      if (first) for (const t of a.tracks) m.set(t.path, first);
-    }
-    return m;
-  }, [localAlbums]);
-  const albumCoverPath = (t: Track) => albumCoverByPath.get(t.path);
   // Local: the album a file was grouped into (its folder, for files without an album tag).
   const albumNameByPath = useMemo(() => {
     const m = new Map<string, string>();
@@ -229,15 +229,25 @@ export function useLibrary() {
       sub: `${a.songCount} ${a.songCount === 1 ? "song" : "songs"}`,
       cover: null,
       localPath: a.tracks[0]?.path,
+      coverPaths: a.tracks.slice(0, 16).map((t) => t.path),
     }));
   }, [source, subAlbums, localAlbums, serverSearchActive, searchResults]);
 
   const folders: LibraryFolder[] = useMemo(() => {
     if (source !== "local") return [];
+    // The folders you added, each holding everything inside it (subfolders included) —
+    // never its subfolders listed as folders of their own. Songs added on their own are
+    // grouped by the folder they're in.
+    const slash = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+    const roots = [...localRoots].sort((a, b) => b.length - a.length);
+    const rootOf = (path: string) => {
+      const p = slash(path);
+      return roots.find((r) => p.startsWith(slash(r).replace(/\/$/, "") + "/"));
+    };
     const m = new Map<string, Track[]>();
     for (const a of localAlbums)
       for (const t of a.tracks) {
-        const dir = dirName(t.path);
+        const dir = rootOf(t.path) ?? dirName(t.path);
         const arr = m.get(dir) ?? [];
         arr.push(t);
         m.set(dir, arr);
@@ -245,7 +255,7 @@ export function useLibrary() {
     return [...m.entries()]
       .map(([path, tracks]) => ({ path, name: baseName(path) || path, tracks }))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [source, localAlbums]);
+  }, [source, localAlbums, localRoots]);
 
   const tracksIndex: Track[] = useMemo(() => {
     if (source === "local") return localAlbums.flatMap((a) => a.tracks);
@@ -263,7 +273,10 @@ export function useLibrary() {
         songs: 0,
         cover: c.cover,
         coverPath: c.localPath,
+        coverPaths: c.coverPaths,
       };
+      if (a.albums > 0 && c.coverPaths)
+        a.coverPaths = [...(a.coverPaths ?? []), ...c.coverPaths].slice(0, 32);
       a.albums++;
       m.set(c.artist, a);
     }
@@ -294,9 +307,9 @@ export function useLibrary() {
             id: p.id,
             name: p.name,
             songCount: p.tracks.length,
-            mosaic: mosaicOf(p.tracks, (t) => albumCoverByPath.get(t.path)),
+            mosaic: mosaicOf(p.tracks),
           })),
-    [source, serverPlaylists, localPlaylists, albumCoverByPath],
+    [source, serverPlaylists, localPlaylists],
   );
 
   // Keep an open local playlist in step with edits (remove / rename / reorder).
@@ -315,14 +328,14 @@ export function useLibrary() {
                   ...e.detail,
                   name: pl.name,
                   tracks: pl.tracks,
-                  mosaic: mosaicOf(pl.tracks, (t) => albumCoverByPath.get(t.path)),
+                  mosaic: mosaicOf(pl.tracks),
                 },
               }
             : e,
         ),
       );
     }
-  }, [localPlaylists, detail, albumCoverByPath]);
+  }, [localPlaylists, detail]);
 
   // ---- data lookups ----
   const tracksForCard = async (c: LibraryCard | string): Promise<Track[]> => {
@@ -389,6 +402,7 @@ export function useLibrary() {
             artist: a.artist,
             cover: null,
             coverPath: a.tracks[0]?.path,
+            coverPaths: a.tracks.slice(0, 16).map((t) => t.path),
             tracks: a.tracks,
           },
         });
@@ -405,7 +419,7 @@ export function useLibrary() {
             name: pl.name,
             artist: "Playlist",
             cover: null,
-            mosaic: mosaicOf(pl.tracks, albumCoverPath),
+            mosaic: mosaicOf(pl.tracks),
             tracks: pl.tracks,
             localPlaylistId: pl.id,
           },
@@ -420,7 +434,7 @@ export function useLibrary() {
         name,
         artist: "Playlist",
         cover: null,
-        mosaic: mosaicOf(tracks, albumCoverPath),
+        mosaic: mosaicOf(tracks),
         tracks,
       },
     });
@@ -434,6 +448,7 @@ export function useLibrary() {
         artist: "Folder",
         cover: null,
         coverPath: folder.tracks[0]?.path,
+        coverPaths: folder.tracks.slice(0, 24).map((t) => t.path),
         tracks: folder.tracks,
         folderPath: folder.path,
       },
@@ -710,7 +725,6 @@ export function useLibrary() {
     playlists,
     artists,
     tracksIndex,
-    albumCoverPath,
     albumNameOf,
     // nav
     detail,

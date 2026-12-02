@@ -8,7 +8,17 @@ The project is pre-1.0 — the API and feature set are still settling.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-01
+
 ### Fixed
+- **Artwork:** a song without art no longer shows another song's cover (every song in an
+  album used to show the album's first song's art). Album, artist and folder covers use the
+  first song that actually has art.
+- **Playlist covers** are a 2×2 of songs that have art, from different albums where possible;
+  if fewer than four have art, the rest show the default art.
+- **Folders** lists only the folders you added (each with everything inside it), not every
+  subfolder as a folder of its own.
+- Artists stored as several values in one tag now read as "A, B".
 - **Audio interfaces:** on interfaces with more than two outputs, EKO copied the song into
   outputs 3 and up, which interface mixers usually send to the same monitors, so it played
   doubled (+6 dB) and clipped. Extra outputs are now silent, and interfaces with more than
