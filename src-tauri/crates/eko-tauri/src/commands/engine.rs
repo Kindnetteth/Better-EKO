@@ -38,6 +38,14 @@ pub fn engine_list_devices() -> Vec<String> {
 
 /// Choose the output device by name (None / empty = system default).
 #[tauri::command]
+pub async fn engine_default_device() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(eko_core::engine::default_device_name)
+        .await
+        .ok()
+        .flatten()
+}
+
+#[tauri::command]
 pub fn engine_set_device(name: Option<String>, engine: tauri::State<Engine>) {
     engine.set_device(name)
 }

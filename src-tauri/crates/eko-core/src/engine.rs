@@ -811,16 +811,22 @@ pub(crate) fn remix(data: &[f32], from: usize, to: usize) -> Vec<f32> {
     if from == to || from == 0 {
         return data.to_vec();
     }
+    // Up-mixing goes to the first pair only: mono plays on both speakers, stereo stays
+    // stereo, and every other output is silent. (Copying the song into outputs 3+ doubled
+    // it on interfaces whose mixer routes every output pair to the monitors.)
     let frames = data.len() / from;
     let mut out = vec![0.0f32; frames * to];
     for f in 0..frames {
-        let mut mono = 0.0;
-        for c in 0..from {
-            mono += data[f * from + c];
-        }
-        mono /= from as f32;
-        for c in 0..to {
-            out[f * to + c] = if c < from { data[f * from + c] } else { mono };
+        let src = &data[f * from..f * from + from];
+        let dst = &mut out[f * to..f * to + to];
+        if from == 1 {
+            dst[0] = src[0];
+            if to > 1 {
+                dst[1] = src[0];
+            }
+        } else {
+            let n = from.min(to);
+            dst[..n].copy_from_slice(&src[..n]);
         }
     }
     out
@@ -1461,7 +1467,9 @@ fn decode_and_play(
     let mut last_p = usize::MAX;
     // Effects (all buffers built here, for this session's rate), EQ glides, and the
     // "Slowed" read position (fractional frames).
-    let mut chain = crate::fx::Chain::prepare(out_rate, out_ch);
+    // Interfaces can expose many outputs: process the first MAX_CH, keep the rest silent.
+    let pc = out_ch.min(MAX_CH);
+    let mut chain = crate::fx::Chain::prepare(out_rate, out_ch.min(2));
     let mut eqg = EqGlide::default();
     let mut speed = crate::fx::Smooth::new(1.0, 0.15, out_rate as f32);
     let mut fpos = 0.0f64;
@@ -1568,7 +1576,7 @@ fn decode_and_play(
                 let avail = if slowed {
                     let fr = (fpos - fpos.floor()) as f32;
                     let prev = base.saturating_sub(out_ch);
-                    for (c, v) in x[..out_ch].iter_mut().enumerate() {
+                    for (c, v) in x[..pc].iter_mut().enumerate() {
                         *v = hermite(
                             buf.get(prev + c),
                             buf.get(base + c),
@@ -1579,7 +1587,7 @@ fn decode_and_play(
                     }
                     true
                 } else if p + out_ch <= len && (sp == 1.0 || done) {
-                    for (c, v) in x[..out_ch].iter_mut().enumerate() {
+                    for (c, v) in x[..pc].iter_mut().enumerate() {
                         *v = buf.get(p + c);
                     }
                     true
@@ -1597,13 +1605,14 @@ fn decode_and_play(
                 // Untouched samples only when nothing is ramping.
                 let steady = env >= 1.0 && g_vol == vol && g_rg == rg;
                 if bit_perfect && steady && !slowed {
-                    frame.copy_from_slice(&x[..out_ch]);
+                    frame[..pc].copy_from_slice(&x[..pc]);
+                    frame[pc..].fill(0.0);
                     for &v in frame.iter() {
                         tap.put(t, v);
                         t += 1;
                     }
                 } else {
-                    let xs = &mut x[..out_ch];
+                    let xs = &mut x[..pc];
                     for v in xs.iter_mut() {
                         *v *= g_rg;
                     }
@@ -1639,6 +1648,7 @@ fn decode_and_play(
                         }
                         *o = v;
                     }
+                    frame[pc..].fill(0.0);
                 }
                 // Advance: whole frames at normal speed, fractional when slowed. `pos`
                 // stays a position in the song, so seek, progress and seams are unchanged.
@@ -2426,6 +2436,13 @@ fn send(engine: &Engine, cmd: Cmd) {
 }
 
 /// List available output devices (DACs) by name.
+/// The system's current default output device, by name.
+pub fn default_device_name() -> Option<String> {
+    cpal::default_host()
+        .default_output_device()
+        .and_then(|d| d.name().ok())
+}
+
 pub fn list_devices() -> Vec<String> {
     let host = cpal::default_host();
     host.output_devices()
@@ -2559,6 +2576,9 @@ mod tests {
     fn remix_mono_to_stereo_duplicates() {
         let mono = vec![0.5, -0.5];
         assert_eq!(remix(&mono, 1, 2), vec![0.5, 0.5, -0.5, -0.5]);
+        // Extra outputs stay silent: no doubled signal on multi-output interfaces.
+        assert_eq!(remix(&[0.1, 0.2], 2, 4), vec![0.1, 0.2, 0.0, 0.0]);
+        assert_eq!(remix(&[0.3], 1, 4), vec![0.3, 0.3, 0.0, 0.0]);
     }
 
     #[test]

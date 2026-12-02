@@ -8,6 +8,24 @@ The project is pre-1.0 — the API and feature set are still settling.
 
 ## [Unreleased]
 
+### Fixed
+- **Audio interfaces:** on interfaces with more than two outputs, EKO copied the song into
+  outputs 3 and up, which interface mixers usually send to the same monitors, so it played
+  doubled (+6 dB) and clipped. Extra outputs are now silent, and interfaces with more than
+  eight outputs no longer risk crashing the audio thread.
+- **Switching output** while paused now moves playback to the new device (before, resuming
+  carried on through the old one). With "System Default" chosen, EKO follows the system when
+  the default output changes (an interface or headphones plugged in), at the same position,
+  and the OUTPUT readout says "System Default".
+- **No more limiter pumping:** built-in profiles leave headroom for their EQ boosts, and Keep
+  loudness never adds more than 3 dB.
+
+### Added
+- Up Next: drag songs to reorder (now pointer-based, so it works reliably on macOS and
+  Windows), and a full right-click menu: Play Now, Play Next, Add to Playlist, Add to
+  Library, Show in Finder / File Explorer, Export with Sound, Remove.
+- Right-click the playing song (Now Playing, or the bottom bar) for the same menu.
+
 ## [0.6.0] - 2026-11-29
 
 ### Added

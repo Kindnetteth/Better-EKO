@@ -1,5 +1,6 @@
 import type { PeqBand, PeqParams } from "../audio/nativeEngine";
 import { DEFAULT_FX, FLAT_EQ, type FxSettings } from "./types";
+import { totalResponse } from "../audio/peqMath";
 
 /** A sound profile: the whole chain, EQ included. */
 export interface SoundProfile {
@@ -32,7 +33,16 @@ const cut = (kind: "lowCut" | "highCut", freq: number, slope: 12 | 24 | 48): Peq
   q: 0.71,
   slope,
 });
-const eq = (...bands: PeqBand[]): PeqParams => ({ enabled: true, preamp: 0, bands });
+/** Log-spaced 20 Hz – 20 kHz, for finding an EQ's biggest boost. */
+const GRID = Array.from({ length: 160 }, (_, i) => 20 * Math.pow(1000, i / 159));
+/**
+ * An EQ with automatic headroom: the preamp cuts by the curve's largest boost, so a boosted
+ * profile never pushes peaks into the limiter (Keep loudness restores the level gently).
+ */
+const eq = (...bands: PeqBand[]): PeqParams => {
+  const peak = Math.max(0, ...totalResponse({ enabled: true, preamp: 0, bands }, GRID, 48_000));
+  return { enabled: true, preamp: -Math.round(peak * 10) / 10, bands };
+};
 const fx = (patch: (f: FxSettings) => void): FxSettings => {
   const f: FxSettings = JSON.parse(JSON.stringify(DEFAULT_FX));
   patch(f);

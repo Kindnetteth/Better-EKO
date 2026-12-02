@@ -5,7 +5,7 @@ import { useContextMenu, type MenuItem } from "../player/ContextMenu";
 import { useSound } from "./useSound";
 import { useExport } from "./useExport";
 import { groupProfiles } from "./profiles";
-import { DEFAULT_FX, type FxModuleKey, type FxSettings } from "./types";
+import { DEFAULT_FX, fxAudible, type FxModuleKey, type FxSettings } from "./types";
 import {
   FX_MODULES,
   SLOWED_DEFAULT,
@@ -318,8 +318,14 @@ export function SoundEditor() {
         })}
 
         <Card title="Output" blurb="Level after the effects" on>
-          <div className="snd-row">
-            <span>Keep loudness steady</span>
+          <div
+            className="snd-row"
+            title="While effects are on, gently matches the original loudness (it never adds more than 3 dB)"
+          >
+            <span>
+              Keep loudness steady
+              {!fxAudible(fx) && <em className="snd-row__note"> · works while effects are on</em>}
+            </span>
             <Toggle
               on={fx.keepLoudness}
               onChange={(v) => st().setFx((f) => ({ ...f, keepLoudness: v }))}

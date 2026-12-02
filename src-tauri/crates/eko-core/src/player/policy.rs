@@ -638,6 +638,13 @@ impl PlayerCore {
                     Some(i) if view.exists && view.playing && !view.paused => {
                         self.start(i, view.pos_ms)
                     }
+                    // Paused: close the old device now, and resume on the new one from
+                    // the same place (before, Resume carried on through the old device).
+                    Some(i) if view.exists && view.paused => {
+                        let uid = self.queue.entries()[i].uid.clone();
+                        self.resume = Some((uid, view.pos_ms));
+                        vec![Effect::Stop]
+                    }
                     _ => Vec::new(),
                 }
             }
@@ -1262,6 +1269,27 @@ mod tests {
         let snap = c.snapshot(&idle(), 0);
         assert_eq!(snap.error.as_deref(), Some("Couldn't play B"));
         assert_eq!(snap.uid.as_deref(), Some("c"));
+    }
+
+    #[test]
+    fn switching_device_while_paused_resumes_on_the_new_one_at_the_same_place() {
+        let mut c = core_playing(&["a", "b"], "a");
+        let paused = SessionView {
+            paused: true,
+            ..playing("a", 42_000)
+        };
+        let fx = c.command(Command::Restart, &paused, 0);
+        assert_eq!(fx, vec![Effect::Stop]);
+        let gone = SessionView {
+            exists: false,
+            ..playing("a", 0)
+        };
+        let fx = c.command(Command::Resume, &gone, 0);
+        assert!(
+            fx.iter()
+                .any(|e| matches!(e, Effect::Start { uid, start_ms: 42_000, .. } if uid == "a")),
+            "{fx:?}"
+        );
     }
 
     #[test]

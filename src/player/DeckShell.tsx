@@ -14,6 +14,8 @@ import { SoundEditor } from "../fx/SoundEditor";
 import { SoundPicker } from "../fx/SoundPicker";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useSignalPath } from "../hooks/useSignalPath";
+import { useContextMenu } from "./ContextMenu";
+import { songMenuItems } from "../lib/songMenu";
 
 /**
  * Now Playing: artwork + track info + signal path, the spectrum analyzer, then the EQ. The
@@ -52,6 +54,12 @@ export function DeckShell() {
   const tracks = usePlayerStore((s) => s.tracks);
   const engineInfo = usePlayerStore((s) => s.engineInfo);
   const seal = useSignalPath();
+  const { open: openNpMenu, menu: npMenuEl } = useContextMenu();
+  /** Right-click the playing song: queue, playlists, library, Finder, export. */
+  const npMenu = (e: React.MouseEvent) => {
+    if (!cur) return;
+    openNpMenu(songMenuItems(cur, index ?? undefined))(e);
+  };
 
   /** Artwork that toggles between the full deck and the simple view. */
   const artButton = (simple: boolean) => (
@@ -80,6 +88,7 @@ export function DeckShell() {
     const bigCover = np.coverUrl(800);
     return (
       <div key="np-simple" className="view deck np-simple np-anim">
+        {npMenuEl}
         {/* Ambient backdrop: the artwork itself, blurred and dimmed. */}
         <div className="np-simple__bg" aria-hidden="true">
           {bigCover ? (
@@ -88,7 +97,7 @@ export function DeckShell() {
             <LocalCover path={np.coverPath} />
           ) : null}
         </div>
-        <div className="np-simple__body">
+        <div className="np-simple__body" onContextMenu={npMenu}>
           {artButton(true)}
           <div className="np-simple__info">
             <div className="np-kicker">
@@ -135,7 +144,8 @@ export function DeckShell() {
 
   return (
     <div key="np-full" className="view deck np-deck np-anim">
-      <section className="np-hero">
+      {npMenuEl}
+      <section className="np-hero" onContextMenu={npMenu}>
         {artButton(false)}
         <div className="np-info">
           <div className="np-kicker">

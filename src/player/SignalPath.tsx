@@ -91,7 +91,9 @@ export function SignalPath() {
             ▾
           </span>
         </span>
-        <span className="sp-v">{sp.output}</span>
+        <span className="sp-v" title={sp.output}>
+          {sp.outputDevice == null ? "System Default" : sp.output}
+        </span>
         {open && (
           <>
             <div

@@ -15,7 +15,8 @@ const get = (id: string): SoundProfile => {
   return p;
 };
 /** EQ response in dB at `hz`. */
-const at = (p: SoundProfile, hz: number) => totalResponse(p.eq, [hz], FS)[0];
+/** EQ shape in dB at `hz` (without the automatic headroom preamp). */
+const at = (p: SoundProfile, hz: number) => totalResponse({ ...p.eq, preamp: 0 }, [hz], FS)[0];
 
 describe("every built-in profile", () => {
   it("fits the engine's limits and has a description", () => {
@@ -26,6 +27,14 @@ describe("every built-in profile", () => {
     }
     const ids = BUILT_IN_PROFILES.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("leaves headroom for its boosts so peaks never hit the limiter", () => {
+    const grid = Array.from({ length: 400 }, (_, i) => 20 * Math.pow(1000, i / 399));
+    for (const p of BUILT_IN_PROFILES) {
+      const max = Math.max(...totalResponse(p.eq, grid, FS));
+      expect(max, p.id).toBeLessThanOrEqual(0.15);
+    }
   });
 
   it("is grouped in the picker", () => {

@@ -20,6 +20,7 @@ import { startNormalization } from "./audio/normalize";
 import { useImport } from "./import/useImport";
 import { startSound, useSound } from "./fx/useSound";
 import { startExportEvents } from "./fx/useExport";
+import { startFollowingDefaultDevice } from "./lib/followDefaultDevice";
 
 const isAudioPath = (p: string) =>
   AUDIO_EXTENSIONS.includes(p.split(".").pop()?.toLowerCase() ?? "");
@@ -53,6 +54,7 @@ function App() {
     let stopAutosave = () => {};
     let stopSound = () => {};
     const stopExport = startExportEvents();
+    const stopFollow = startFollowingDefaultDevice();
     let unlistenOpen: (() => void) | null = null;
     let unlistenNext: (() => void) | null = null;
     let disposed = false;
@@ -157,6 +159,7 @@ function App() {
       stopNormalize();
       stopSound();
       stopExport();
+      stopFollow();
       unSoftClip();
       stopAutosave();
       void unlistenP.then((f) => f());

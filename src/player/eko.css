@@ -2637,3 +2637,8 @@ label.imp-list:hover {
   opacity: 0.4;
   cursor: default;
 }
+.snd-row__note {
+  font-style: normal;
+  color: var(--ink-3);
+  font-size: 11px;
+}

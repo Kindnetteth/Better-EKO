@@ -313,30 +313,37 @@ fn level_match_makes_saturation_act_the_same_on_quiet_and_loud_masters() {
 }
 
 #[test]
-fn keep_loudness_holds_the_perceived_level_through_heavy_effects() {
-    let mut s = FxSettings::default();
-    s.compressor.enabled = true;
-    s.compressor.amount = 1.0;
-    s.saturation.enabled = true;
-    s.saturation.drive = 20.0;
-    s.filter.enabled = true;
-    s.filter.high_cut = 2_500.0;
-    let mut chain = Chain::prepare(RATE, 2);
-    let mut st = 3u32;
-    // Integrated loudness (BS.1770, the app's own meter) of the input and the output.
-    let mut lin = crate::meters::OfflineLoudness::new(RATE, 2);
-    let mut lout = crate::meters::OfflineLoudness::new(RATE, 2);
-    for i in 0..RATE as usize * 12 {
-        let x = noise(&mut st, 0.2);
-        let mut f = [x, x];
-        run(&mut chain, &s, &mut f);
-        if i > RATE as usize * 6 {
-            lin.push(&[x, x]);
-            lout.push(&f);
+fn keep_loudness_holds_the_level_without_pushing_into_the_limiter() {
+    let measure = |keep: bool| {
+        let mut s = FxSettings::default();
+        s.keep_loudness = keep;
+        s.compressor.enabled = true;
+        s.compressor.amount = 1.0;
+        s.saturation.enabled = true;
+        s.saturation.drive = 20.0;
+        s.filter.enabled = true;
+        s.filter.high_cut = 2_500.0;
+        let mut chain = Chain::prepare(RATE, 2);
+        let mut st = 3u32;
+        let mut lin = crate::meters::OfflineLoudness::new(RATE, 2);
+        let mut lout = crate::meters::OfflineLoudness::new(RATE, 2);
+        for i in 0..RATE as usize * 12 {
+            let x = noise(&mut st, 0.2);
+            let mut f = [x, x];
+            run(&mut chain, &s, &mut f);
+            if i > RATE as usize * 6 {
+                lin.push(&[x, x]);
+                lout.push(&f);
+            }
         }
-    }
-    let (a, b) = (lin.finish().lufs.unwrap(), lout.finish().lufs.unwrap());
-    assert!((a - b).abs() < 1.0, "in {a} LUFS, out {b} LUFS");
+        (lin.finish().lufs.unwrap(), lout.finish().lufs.unwrap())
+    };
+    let (input, off) = measure(false);
+    let (_, on) = measure(true);
+    // It makes up lost level (up to +3 dB)…
+    assert!(on > off + 2.0, "off {off} LUFS, on {on} LUFS");
+    // …but never ends up louder than the original.
+    assert!(on < input + 0.5, "in {input} LUFS, out {on} LUFS");
 }
 
 #[test]

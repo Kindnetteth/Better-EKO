@@ -1,24 +1,19 @@
-import { useState } from "react";
 import { isFileTrack } from "../types";
 import { LocalCover } from "./LocalCover";
 import { useContextMenu } from "./ContextMenu";
 import { useQueue } from "../hooks/useQueue";
+import { usePointerReorder } from "../hooks/usePointerReorder";
+import { songMenuItems } from "../lib/songMenu";
+import { offlineTrackMenuItems } from "@pro";
 
 /** Porcelain "Up Next" panel — pure presentation over `useQueue()`. Owns only the drag-state. */
 export function QueuePanel() {
   const q = useQueue();
   const { open: openMenu, menu } = useContextMenu();
 
-  const [drag, setDrag] = useState<number | null>(null);
-  const [over, setOver] = useState<number | null>(null);
+  const { drag, over, rowProps, consumeClick } = usePointerReorder(q.reorder);
 
   if (!q.isOpen) return null;
-
-  const drop = (to: number) => {
-    if (drag != null && drag !== to) q.reorder(drag, to);
-    setDrag(null);
-    setOver(null);
-  };
 
   return (
     <>
@@ -71,27 +66,18 @@ export function QueuePanel() {
               return (
                 <div
                   key={t.qid ?? t.id}
-                  className={`qrow${i === q.currentIndex ? " playing" : ""}${over === i ? " drop-over" : ""}${drag === i ? " dragging" : ""}`}
+                  className={`qrow${i === q.currentIndex ? " playing" : ""}${over === i && drag != null && over !== drag ? (over > drag ? " drop-below" : " drop-over") : ""}${drag === i ? " dragging" : ""}`}
                   role="listitem"
                   tabIndex={0}
                   aria-label={`${t.title ?? "Unknown"} by ${t.artist ?? "Unknown"}${i === q.currentIndex ? " — now playing" : ""}`}
-                  draggable
-                  onDragStart={() => setDrag(i)}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    if (over !== i) setOver(i);
+                  {...rowProps(i)}
+                  onClick={() => {
+                    if (!consumeClick()) q.playAt(i);
                   }}
-                  onDragEnd={() => {
-                    setDrag(null);
-                    setOver(null);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    drop(i);
-                  }}
-                  onClick={() => q.playAt(i)}
                   onKeyDown={(e) => (e.key === "Enter" || e.key === " " ? q.playAt(i) : undefined)}
-                  onContextMenu={openMenu(q.rowMenuItems(t.id, i))}
+                  onContextMenu={(e) =>
+                    openMenu([...songMenuItems(t, i), ...offlineTrackMenuItems(t)])(e)
+                  }
                 >
                   <div className="qart">
                     {cover ? (
@@ -106,6 +92,7 @@ export function QueuePanel() {
                   </div>
                   <div
                     className="qrm"
+                    data-no-drag
                     onClick={(e) => {
                       e.stopPropagation();
                       q.remove(t.qid ?? t.id);

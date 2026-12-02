@@ -292,7 +292,8 @@ impl KWeight {
 }
 
 /// Compares the chain's input and output loudness (K-weighted, ~1.5 s) and slowly corrects
-/// the difference (±9 dB at most; holds still through silence).
+/// the difference (−9 dB to +3 dB: it never pushes a boosted sound hard into the limiter;
+/// holds still through silence).
 pub struct KeepLoudness {
     kin: KWeight,
     kout: KWeight,
@@ -327,7 +328,7 @@ impl KeepLoudness {
             self.gain.set(1.0);
         } else if self.pin > 1e-7 && self.pout > 1e-9 {
             self.gain
-                .set((self.pin / self.pout).sqrt().clamp(0.355, 2.82));
+                .set((self.pin / self.pout).sqrt().clamp(0.355, 1.41));
         }
         self.gain.tick()
     }

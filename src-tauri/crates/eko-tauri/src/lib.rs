@@ -961,6 +961,7 @@ pub fn run() {
             commands::engine::engine_now_playing,
             commands::engine::engine_list_devices,
             commands::engine::engine_set_device,
+            commands::engine::engine_default_device,
             commands::player::engine_poll,
             commands::player::queue_sync,
             commands::player::queue_restore,

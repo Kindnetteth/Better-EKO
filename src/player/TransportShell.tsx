@@ -6,6 +6,8 @@ import { Marquee } from "./Marquee";
 import { SleepTimerControl } from "./SleepTimerControl";
 import { useNowPlaying } from "../hooks/useNowPlaying";
 import { usePlayerStore } from "../store/usePlayerStore";
+import { useContextMenu } from "./ContextMenu";
+import { songMenuItems } from "../lib/songMenu";
 
 /**
  * Generic transport footer — same layout/chrome as TransportBar, but the controls, seek, meter
@@ -28,12 +30,20 @@ export function TransportShell() {
     return () => clearTimeout(t);
   }, [playError]);
   const showError = !!playError && (!isPlaying || recentError);
+  const { open: openMenu, menu } = useContextMenu();
+  const onMenu = (e: React.MouseEvent) => {
+    const s = usePlayerStore.getState();
+    const t = s.currentIndex != null ? s.tracks[s.currentIndex] : undefined;
+    if (t) openMenu(songMenuItems(t, s.currentIndex ?? undefined))(e);
+  };
 
   return (
     <footer className="bar">
+      {menu}
       <div
         className="np"
         onClick={np.openDeck}
+        onContextMenu={onMenu}
         title="Now Playing"
         role="button"
         tabIndex={0}
