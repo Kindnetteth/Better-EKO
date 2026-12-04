@@ -527,3 +527,34 @@ describe("the engine holds the queue; the store mirrors it", () => {
     });
   });
 });
+
+describe("shuffle", () => {
+  const ids = ["a", "b", "c", "d", "e", "f"];
+  beforeEach(() => {
+    usePlayerStore.setState({
+      tracks: ids.map((i) => track(i, `/m/${i}.flac`)),
+      currentIndex: 2,
+      shuffle: false,
+    });
+  });
+
+  it("reorders Up Next to the play order, playing song on top, and turning off restores it", () => {
+    usePlayerStore.getState().toggleShuffle();
+    const s = usePlayerStore.getState();
+    expect(s.shuffle).toBe(true);
+    expect(s.currentIndex).toBe(0);
+    expect(s.tracks[0].id).toBe("c");
+    expect([...s.tracks.map((t) => t.id)].sort()).toEqual(ids);
+    usePlayerStore.getState().toggleShuffle();
+    const off = usePlayerStore.getState();
+    expect(off.tracks.map((t) => t.id)).toEqual(ids);
+    expect(off.currentIndex).toBe(2);
+  });
+
+  it("never asks the engine to shuffle: it plays the shown order", () => {
+    invoke.mockClear();
+    usePlayerStore.getState().toggleShuffle();
+    const modes = invoke.mock.calls.filter((c) => String(c[0]).includes("mode"));
+    expect(modes.every((c) => (c[1] as { shuffle?: boolean })?.shuffle !== true)).toBe(true);
+  });
+});

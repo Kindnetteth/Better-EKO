@@ -1,3 +1,4 @@
+import { useArtColor } from "../hooks/useArtColor";
 import { baseName, dirName } from "../lib/platform";
 import { Slot } from "./Slot";
 import { LocalCover } from "./LocalCover";
@@ -83,20 +84,25 @@ export function DeckShell() {
     </button>
   );
 
+  // Before any early return: hooks run on every render.
+  const artColor = useArtColor(
+    simpleView ? np.coverUrl(800) : null,
+    simpleView ? np.coverPath : null,
+  );
   if (simpleView) {
     const next = index != null ? tracks[index + 1] : undefined;
-    const bigCover = np.coverUrl(800);
     return (
       <div key="np-simple" className="view deck np-simple np-anim">
         {npMenuEl}
-        {/* Ambient backdrop: the artwork itself, blurred and dimmed. */}
-        <div className="np-simple__bg" aria-hidden="true">
-          {bigCover ? (
-            <img src={bigCover} alt="" />
-          ) : np.coverPath ? (
-            <LocalCover path={np.coverPath} />
-          ) : null}
-        </div>
+        {/* A wash of the artwork's colour rising from the bottom and gone before the top:
+            no box edges, nothing smeared. Songs without art keep the plain background. */}
+        {artColor && (
+          <div
+            className="np-simple__bg"
+            aria-hidden="true"
+            style={{ "--art": artColor } as React.CSSProperties}
+          />
+        )}
         <div className="np-simple__body" onContextMenu={npMenu}>
           {artButton(true)}
           <div className="np-simple__info">

@@ -15,10 +15,13 @@
 //! processor with `prepare` / `process` / `reset`, one field here and one line in
 //! [`Chain::post`].
 
+mod hrtf;
 mod modules;
 mod reverb;
 
-use modules::{Compressor, Delay, Filter, KeepLoudness, Limiter, Saturation, Width};
+use modules::{
+    AutoPan, Compressor, Delay, Filter, KeepLoudness, Limiter, Saturation, Vinyl, Width,
+};
 use reverb::Reverb;
 
 /// Most channels the chain processes independently (matches the engine's `MAX_CH`).
@@ -29,6 +32,8 @@ pub const REFERENCE_LUFS: f32 = -18.0;
 pub const UNMEASURED_LUFS: f32 = -14.0;
 /// Slowest supported "Slowed" speed.
 pub const MIN_SPEED: f32 = 0.5;
+/// Fastest "Sped Up" playback.
+pub const MAX_SPEED: f32 = 1.5;
 
 macro_rules! fx_struct {
     ($(#[$m:meta])* $name:ident { $($(#[$fm:meta])* $f:ident : $t:ty = $d:expr),* $(,)? }) => {
@@ -86,6 +91,25 @@ fx_struct!(DelayFx {
     /// 0..1: darkens each repeat.
     tone: f32 = 0.4,
 });
+fx_struct!(
+    /// "8D": the song circles your head (headphones).
+    PanFx {
+        enabled: bool = false,
+        /// Turns per second (0.1 = once every 10 s).
+        rate: f32 = 0.1,
+        /// 0 = the song as it is, 1 = all of it circling.
+        depth: f32 = 1.0,
+    }
+);
+fx_struct!(
+    /// A record: crackle and pops, surface noise and rumble, and the platter's slow wow.
+    VinylFx {
+        enabled: bool = false,
+        crackle: f32 = 0.4,
+        noise: f32 = 0.5,
+        wow: f32 = 0.3,
+    }
+);
 fx_struct!(ReverbFx {
     enabled: bool = false,
     /// 0..1
@@ -117,6 +141,8 @@ pub struct FxSettings {
     pub width: WidthFx,
     pub delay: DelayFx,
     pub reverb: ReverbFx,
+    pub pan: PanFx,
+    pub vinyl: VinylFx,
 }
 
 impl Default for FxSettings {
@@ -131,6 +157,8 @@ impl Default for FxSettings {
             width: WidthFx::default(),
             delay: DelayFx::default(),
             reverb: ReverbFx::default(),
+            pan: PanFx::default(),
+            vinyl: VinylFx::default(),
         }
     }
 }
@@ -147,7 +175,7 @@ impl FxSettings {
     /// Every value inside its supported range (anything can arrive over IPC).
     pub fn sanitized(mut self) -> Self {
         let s = &mut self;
-        s.speed = fin(s.speed, MIN_SPEED, 1.0, 1.0);
+        s.speed = fin(s.speed, MIN_SPEED, MAX_SPEED, 1.0);
         s.output_db = fin(s.output_db, -12.0, 6.0, 0.0);
         let f = &mut s.filter;
         f.low_cut = fin(f.low_cut, 20.0, 2_000.0, 20.0);
@@ -175,12 +203,20 @@ impl FxSettings {
         r.mix = fin(r.mix, 0.0, 1.0, 0.25);
         r.pre_delay_ms = fin(r.pre_delay_ms, 0.0, 250.0, 15.0);
         r.width = fin(r.width, 0.0, 1.0, 1.0);
+        s.pan.rate = fin(s.pan.rate, 0.02, 1.0, 0.1);
+        s.pan.depth = fin(s.pan.depth, 0.0, 1.0, 1.0);
+        let v = &mut s.vinyl;
+        v.crackle = fin(v.crackle, 0.0, 1.0, 0.4);
+        v.noise = fin(v.noise, 0.0, 1.0, 0.5);
+        v.wow = fin(v.wow, 0.0, 1.0, 0.3);
         self
     }
 
     /// Any effect would change the sound (drives the bit-perfect bypass and the seal).
     pub fn audible(&self) -> bool {
-        self.speed < 0.9999
+        (self.speed - 1.0).abs() > 1e-4
+            || self.pan.enabled
+            || self.vinyl.enabled
             || self.output_db.abs() > 1e-3
             || self.filter.enabled
             || self.compressor.enabled
@@ -286,7 +322,7 @@ pub struct Chain {
     level_in: Smooth,
     level_gain: f32,
     trim: Smooth,
-    gates: [Gate; 6],
+    gates: [Gate; 8],
     filter: Filter,
     comp: Compressor,
     sat: Saturation,
@@ -295,6 +331,13 @@ pub struct Chain {
     reverb: Reverb,
     keep: KeepLoudness,
     limiter: Limiter,
+    pan: AutoPan,
+    vinyl: Vinyl,
+    /// Most make-up gain level matching may use now (linear): lowered while the limiter
+    /// averages more than 3 dB of reduction, raised again while it's under 2 dB.
+    keep_cap: f32,
+    cap_down: f32,
+    cap_up: f32,
     active: Smooth,
     dry: [f32; MAX_CH],
 }
@@ -309,7 +352,7 @@ impl Chain {
             level_in: Smooth::new(1.0, 0.05, r),
             level_gain: db(REFERENCE_LUFS - UNMEASURED_LUFS),
             trim: Smooth::new(1.0, TAU_PARAM, r),
-            gates: [Gate::new(r); 6],
+            gates: [Gate::new(r); 8],
             filter: Filter::new(r),
             comp: Compressor::new(r),
             sat: Saturation::new(r),
@@ -318,6 +361,11 @@ impl Chain {
             reverb: Reverb::new(r),
             keep: KeepLoudness::new(r),
             limiter: Limiter::new(r),
+            pan: AutoPan::new(r),
+            vinyl: Vinyl::new(r),
+            keep_cap: 3.16,
+            cap_down: db(-3.0 / r),
+            cap_up: db(1.0 / r),
             active: Smooth::new(0.0, TAU_TOGGLE, r),
             dry: [0.0; MAX_CH],
         }
@@ -385,7 +433,9 @@ impl Chain {
         stage!(0, s.filter.enabled, self.filter.process(f, &s.filter));
         stage!(1, s.compressor.enabled, self.comp.process(f, &s.compressor));
         stage!(2, s.saturation.enabled, self.sat.process(f, &s.saturation));
+        stage!(6, s.vinyl.enabled, self.vinyl.process(f, &s.vinyl));
         stage!(3, s.width.enabled, self.width.process(f, &s.width));
+        stage!(7, s.pan.enabled, self.pan.process(f, &s.pan));
         stage!(4, s.delay.enabled, self.delay.process(f, &s.delay));
         stage!(5, s.reverb.enabled, self.reverb.process(f, &s.reverb));
         if !self.gates[4].on() {
@@ -405,7 +455,19 @@ impl Chain {
         }
         // Keep loudness: slowly hold the output where the input was.
         let a = self.active.cur;
-        let k = self.keep.process(f, s.keep_loudness && s.audible());
+        // Keep loudness: a profile plays as loud as the original (its EQ headroom is made
+        // back up), but never by leaning on the limiter: past ~3 dB of average limiting
+        // the make-up backs off.
+        let lim = self.limiter.avg_gain();
+        if lim < 0.708 {
+            self.keep_cap = (self.keep_cap * self.cap_down).max(1.0);
+        } else if lim > 0.794 {
+            self.keep_cap = (self.keep_cap * self.cap_up).min(3.16);
+        }
+        let k = self
+            .keep
+            .process(f, s.keep_loudness && s.audible())
+            .min(self.keep_cap);
         let k = 1.0 + (k - 1.0) * a;
         self.trim.set(db(s.output_db));
         let t = self.trim.tick() * k;
@@ -414,8 +476,15 @@ impl Chain {
         }
         // Peaks never pass −1 dBFS while effects are on.
         if a > 0.0 {
-            self.limiter.process(f);
+            self.limiter.process(f, a);
+        } else {
+            self.limiter.clear();
         }
+    }
+
+    /// Frames of delay the chain adds while effects are on (the limiter's look-ahead).
+    pub fn latency(&self) -> usize {
+        self.limiter.latency()
     }
 
     pub fn rate(&self) -> f32 {

@@ -47,8 +47,11 @@ fn window(app: &AppHandle) -> Result<tauri::WebviewWindow, String> {
 }
 
 /// Open the visualizer window as "popout" or "background", or "close" it.
+///
+/// Async on purpose: building a webview from a synchronous command deadlocks on Windows
+/// (WebView2 needs the main thread the command would be blocking).
 #[tauri::command]
-pub fn viz_window(app: AppHandle, mode: String) -> Result<(), String> {
+pub async fn viz_window(app: AppHandle, mode: String) -> Result<(), String> {
     if mode == "close" {
         if let Some(w) = app.get_webview_window(LABEL) {
             let _ = w.destroy();
@@ -115,4 +118,89 @@ pub fn viz_fullscreen(window: tauri::WebviewWindow, on: Option<bool>) -> Result<
     let next = on.unwrap_or(!window.is_fullscreen().unwrap_or(false));
     window.set_fullscreen(next).map_err(|e| e.to_string())?;
     Ok(next)
+}
+
+/// One screen, for the visualizer's Displays menu.
+#[derive(serde::Serialize)]
+pub struct VizMonitor {
+    index: usize,
+    name: String,
+    width: u32,
+    height: u32,
+    mirrored: bool,
+}
+
+const MIRROR: &str = "visualizer-m";
+
+fn mirror_index(label: &str) -> Option<usize> {
+    label.strip_prefix(MIRROR)?.parse().ok()
+}
+
+/// Every screen, and whether the visualizer is mirrored to it.
+#[tauri::command]
+pub fn viz_monitors(app: AppHandle) -> Vec<VizMonitor> {
+    let on: Vec<usize> = app
+        .webview_windows()
+        .keys()
+        .filter_map(|l| mirror_index(l))
+        .collect();
+    app.available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+        .map(|(i, m)| VizMonitor {
+            index: i,
+            name: m
+                .name()
+                .cloned()
+                .unwrap_or_else(|| format!("Display {}", i + 1)),
+            width: m.size().width,
+            height: m.size().height,
+            mirrored: on.contains(&i),
+        })
+        .collect()
+}
+
+/// Show the visualizer full screen on exactly these screens (indices from `viz_monitors`),
+/// each its own window following the same preset. Async: see [`viz_window`].
+#[tauri::command]
+pub async fn viz_mirror(app: AppHandle, monitors: Vec<usize>) -> Result<(), String> {
+    let all = app.available_monitors().map_err(|e| e.to_string())?;
+    for (label, w) in app.webview_windows() {
+        if mirror_index(&label).is_some_and(|i| !monitors.contains(&i)) {
+            let _ = w.destroy();
+        }
+    }
+    for i in monitors {
+        let Some(m) = all.get(i) else { continue };
+        let label = format!("{MIRROR}{i}");
+        if app.get_webview_window(&label).is_some() {
+            continue;
+        }
+        let w = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+            .title("EKO Visualizer")
+            .decorations(false)
+            .theme(Some(tauri::Theme::Dark))
+            .visible(false)
+            .build()
+            .map_err(|e| e.to_string())?;
+        let _ = w.set_position(*m.position());
+        let _ = w.set_size(*m.size());
+        let _ = w.show();
+        let _ = w.set_fullscreen(true);
+        let handle = app.clone();
+        w.on_window_event(move |e| {
+            if matches!(e, tauri::WindowEvent::Destroyed) {
+                let _ = handle.emit("viz-mirrors", ());
+            }
+        });
+    }
+    let _ = app.emit("viz-mirrors", ());
+    Ok(())
+}
+
+/// Close the window that asks (a mirror closing itself: Esc or double-click).
+#[tauri::command]
+pub fn viz_close_self(window: tauri::WebviewWindow) {
+    let _ = window.destroy();
 }

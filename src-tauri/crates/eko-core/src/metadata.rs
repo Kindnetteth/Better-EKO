@@ -199,8 +199,13 @@ pub fn read_cover(path: String) -> Result<Option<String>, String> {
             }
         }
     }
-    // 2) sidecar image in the track's folder
-    if let Some(dir) = Path::new(&path).parent() {
+    // 2) sidecar image in the track's folder — only when that folder is one album and this
+    //    track is in it. Windows Media Player leaves Folder.jpg in any folder it touched
+    //    (Downloads, a "Music" dump…), which gave every loose song there the same cover.
+    if let Some(dir) = Path::new(&path)
+        .parent()
+        .filter(|d| is_album_folder(d, album_of(Path::new(&path)).as_deref()))
+    {
         const NAMES: &[&str] = &["cover", "folder", "front", "album", "artwork", "albumart"];
         const EXTS: &[&str] = &["jpg", "jpeg", "png", "webp"];
         if let Ok(entries) = std::fs::read_dir(dir) {
@@ -229,6 +234,59 @@ pub fn read_cover(path: String) -> Result<Option<String>, String> {
         }
     }
     Ok(None)
+}
+
+fn album_of(p: &Path) -> Option<String> {
+    let tagged = Probe::open(p).and_then(|p| p.read()).ok()?;
+    let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;
+    let a = tag.album()?.trim().to_lowercase();
+    (!a.is_empty()).then_some(a)
+}
+
+/// Whether `dir` holds a single album that `album` (this track's, lower-case) belongs to:
+/// every audio file there carries that album tag. Remembered per folder.
+fn is_album_folder(dir: &Path, album: Option<&str>) -> bool {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    static SEEN: Mutex<Option<HashMap<std::path::PathBuf, Option<String>>>> = Mutex::new(None);
+    let Some(album) = album else {
+        return false;
+    };
+    if let Some(known) = SEEN
+        .lock()
+        .unwrap()
+        .get_or_insert_with(HashMap::new)
+        .get(dir)
+    {
+        return known.as_deref() == Some(album);
+    }
+    let audio: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
+        .map(|it| {
+            it.flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| AUDIO_EXTS.contains(&e.to_lowercase().as_str()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    // A folder of hundreds of songs is a dump, not an album.
+    let single = if audio.is_empty() || audio.len() > 80 {
+        None
+    } else {
+        let first = album_of(&audio[0]);
+        first
+            .clone()
+            .filter(|_| audio[1..].iter().all(|p| album_of(p) == first))
+    };
+    let ok = single.as_deref() == Some(album);
+    SEEN.lock()
+        .unwrap()
+        .get_or_insert_with(HashMap::new)
+        .insert(dir.to_path_buf(), single);
+    ok
 }
 
 /// Extensions [`scan_music_folder`] treats as audio, lower-case.

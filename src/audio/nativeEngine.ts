@@ -235,11 +235,31 @@ export const player = {
   poll: () => invoke<Poll>("engine_poll"),
 };
 
+/**
+ * Poll `fn` about once per display frame (16 ms), never overlapping: the next request goes
+ * out only after the last one answered, so a slow moment can't pile requests up. Faster
+ * than the views' redraws, so every frame has fresh data and nothing steps.
+ */
+function poller(fn: () => Promise<void>, ms = 16) {
+  let on = true;
+  let t: ReturnType<typeof setTimeout> | null = null;
+  const tick = async () => {
+    if (!on) return;
+    if (typeof document === "undefined" || !document.hidden) await fn().catch(() => {});
+    if (on) t = setTimeout(() => void tick(), ms);
+  };
+  void tick();
+  return () => {
+    on = false;
+    if (t) clearTimeout(t);
+  };
+}
+
 let bandData: number[] = [];
-let bandTimer: ReturnType<typeof setInterval> | null = null;
+let bandTimer: (() => void) | null = null;
 // The calibrated dBFS analyzer feed is only fetched while an analyzer is on screen.
 let specData: number[] = [];
-let specTimer: ReturnType<typeof setInterval> | null = null;
+let specTimer: (() => void) | null = null;
 let specUsers = 0;
 /** Analyzer frames received so far (lets scrolling views stay time-correct). */
 let specSeq = 0;
@@ -255,8 +275,16 @@ const meterState = {
   colCount: 0,
   lastSeq: 0,
 };
-let meterTimer: ReturnType<typeof setInterval> | null = null;
+let meterTimer: (() => void) | null = null;
 let meterUsers = 0;
+/** Columns per second the engine sends (each is 10 ms of output). */
+const COLS_PER_S = 100;
+let meterFilledTo = 0;
+function pushCol(v: ArrayLike<number> | null, i = 0) {
+  const at = (meterState.colCount % COL_CAP) * COL_FIELDS;
+  for (let k = 0; k < COL_FIELDS; k++) meterState.cols[at + k] = v ? v[i * COL_FIELDS + k] : 0;
+  meterState.colCount++;
+}
 
 /** Native bit-perfect playback (local files) — symphonia → cpal in Rust. */
 export const nativeEngine = {
@@ -308,29 +336,29 @@ export const nativeEngine = {
   /** Reference-counted: poll `engine_meters` while at least one meter view is visible. */
   useMeterFeed: () => {
     if (meterUsers++ === 0) {
-      meterTimer = setInterval(async () => {
-        // Nothing on screen (window hidden / minimised): don't ask the engine for anything.
-        if (document.hidden) return;
-        const f = await invoke<MeterFrame>("engine_meters", { since: meterState.lastSeq }).catch(
-          () => null,
-        );
-        if (!f) return;
+      meterTimer = poller(async () => {
+        const f = await invoke<MeterFrame>("engine_meters", { since: meterState.lastSeq });
         // A new engine session restarts its numbering.
         if (f.seq < meterState.lastSeq) meterState.lastSeq = 0;
         const n = Math.floor(f.columns.length / COL_FIELDS);
-        for (let i = 0; i < n; i++) {
-          const at = (meterState.colCount % COL_CAP) * COL_FIELDS;
-          for (let k = 0; k < COL_FIELDS; k++)
-            meterState.cols[at + k] = f.columns[i * COL_FIELDS + k];
-          meterState.colCount++;
+        for (let i = 0; i < n; i++) pushCol(f.columns, i);
+        // Columns are owed by the clock: when the engine sends none (paused, stopped,
+        // between songs), fill the gap with silence straight away, so the scrolling views
+        // never stall — they just go quiet, like a hardware meter.
+        const now = performance.now();
+        if (n > 0 || !meterFilledTo) meterFilledTo = now;
+        else if (now - meterFilledTo > 60) {
+          const due = Math.floor(((now - meterFilledTo) * COLS_PER_S) / 1000);
+          for (let i = 0; i < Math.min(due, 400); i++) pushCol(null);
+          meterFilledTo += (due * 1000) / COLS_PER_S;
         }
         meterState.lastSeq = f.seq;
         meterState.frame = f;
-      }, 33);
+      });
     }
     return () => {
       if (--meterUsers === 0 && meterTimer) {
-        clearInterval(meterTimer);
+        meterTimer();
         meterTimer = null;
         meterState.frame = null;
       }
@@ -343,18 +371,14 @@ export const nativeEngine = {
   /** Reference-counted: start polling the analyzer feed while at least one view shows it. */
   useSpectrumFeed: () => {
     if (specUsers++ === 0) {
-      specTimer = setInterval(async () => {
-        if (document.hidden) return;
-        const next = await invoke<number[]>("engine_spectrum").catch(() => null);
-        if (next) {
-          specData = next;
-          specSeq++;
-        }
-      }, 33);
+      specTimer = poller(async () => {
+        specData = await invoke<number[]>("engine_spectrum");
+        specSeq++;
+      });
     }
     return () => {
       if (--specUsers === 0 && specTimer) {
-        clearInterval(specTimer);
+        specTimer();
         specTimer = null;
         specData = [];
       }
@@ -364,14 +388,13 @@ export const nativeEngine = {
   getBands: () => bandData,
   startBands: () => {
     if (bandTimer) return;
-    bandTimer = setInterval(async () => {
-      if (document.hidden) return;
-      bandData = await invoke<number[]>("engine_bands").catch(() => bandData);
-    }, 40);
+    bandTimer = poller(async () => {
+      bandData = await invoke<number[]>("engine_bands");
+    });
   },
   stopBands: () => {
     if (bandTimer) {
-      clearInterval(bandTimer);
+      bandTimer();
       bandTimer = null;
     }
     bandData = [];

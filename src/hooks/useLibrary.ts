@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { baseName, dirName, fileManager } from "../lib/platform";
 import { useUiStore } from "../store/useUiStore";
 import { useSubsonic } from "../subsonic/useSubsonic";
+import { inLibrary } from "../lib/songMenu";
 import { useLocal } from "../local/useLocal";
 import { useLocalPlaylists } from "../local/useLocalPlaylists";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -13,7 +14,7 @@ import {
   offlineAlbumMenuItems,
 } from "@pro";
 import { coverAt } from "../subsonic/nativeSubsonic";
-import type { Track } from "../types";
+import { isFileTrack, type Track } from "../types";
 import type { MenuItem } from "../player/ContextMenu";
 
 /**
@@ -91,10 +92,7 @@ const SECTION_LABEL: Record<string, string> = {
 
 /** Replace the queue with `tracks` and start at `i` (shared by rows + menus). */
 function playFrom(tracks: Track[], i: number) {
-  if (!tracks.length) return;
-  const p = usePlayerStore.getState();
-  p.setQueue(tracks, false);
-  void p.playAt(Math.max(0, i));
+  usePlayerStore.getState().playList(tracks, i);
 }
 /** Play `tracks` in a random order. */
 function playShuffled(tracks: Track[]) {
@@ -625,7 +623,15 @@ export function useLibrary() {
         label: `Show in ${fileManager}`,
         onSelect: () => void revealItemInDir(f.path).catch(() => {}),
       },
-      ...removeFromLibraryItem(get),
+      ...(localRoots.includes(f.path)
+        ? [
+            {
+              label: "Remove Folder from Library",
+              danger: true,
+              onSelect: () => void useLocal.getState().removeFolder(f.path),
+            },
+          ]
+        : removeFromLibraryItem(get)),
     ];
   };
 
@@ -692,6 +698,12 @@ export function useLibrary() {
     if (detail.localPlaylistId) {
       const id = detail.localPlaylistId;
       const lp = useLocalPlaylists.getState();
+      const outside = detail.tracks.filter((t) => isFileTrack(t) && !inLibrary(t.path));
+      if (outside.length)
+        items.push({
+          label: `Add ${outside.length === 1 ? "1 Song" : `${outside.length} Songs`} to Library`,
+          onSelect: () => void useLocal.getState().addFiles(outside.map((t) => t.path)),
+        });
       items.push(
         { label: "Duplicate", onSelect: () => lp.create(`${detail.name} copy`, detail.tracks) },
         { separator: true },

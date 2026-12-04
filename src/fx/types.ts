@@ -43,6 +43,18 @@ export interface ReverbFx {
   preDelayMs: number;
   width: number;
 }
+export interface PanFx {
+  enabled: boolean;
+  /** Orbits per second. */
+  rate: number;
+  depth: number;
+}
+export interface VinylFx {
+  enabled: boolean;
+  crackle: number;
+  noise: number;
+  wow: number;
+}
 export interface FxSettings {
   speed: number;
   keepLoudness: boolean;
@@ -53,9 +65,19 @@ export interface FxSettings {
   width: WidthFx;
   delay: DelayFx;
   reverb: ReverbFx;
+  pan: PanFx;
+  vinyl: VinylFx;
 }
 
-export type FxModuleKey = "filter" | "compressor" | "saturation" | "width" | "delay" | "reverb";
+export type FxModuleKey =
+  | "filter"
+  | "compressor"
+  | "saturation"
+  | "vinyl"
+  | "width"
+  | "pan"
+  | "delay"
+  | "reverb";
 
 export const DEFAULT_FX: FxSettings = {
   speed: 1,
@@ -75,6 +97,8 @@ export const DEFAULT_FX: FxSettings = {
     preDelayMs: 15,
     width: 1,
   },
+  pan: { enabled: false, rate: 0.1, depth: 1 },
+  vinyl: { enabled: false, crackle: 0.4, noise: 0.5, wow: 0.3 },
 };
 
 export const FLAT_EQ: PeqParams = { enabled: true, preamp: 0, bands: [] };
@@ -95,20 +119,24 @@ export function withDefaults(fx: Partial<FxSettings> | undefined): FxSettings {
     width: mod(f.width, DEFAULT_FX.width),
     delay: mod(f.delay, DEFAULT_FX.delay),
     reverb: mod(f.reverb, DEFAULT_FX.reverb),
+    pan: mod(f.pan, DEFAULT_FX.pan),
+    vinyl: mod(f.vinyl, DEFAULT_FX.vinyl),
   };
 }
 
 /** Mirrors `FxSettings::audible` in Rust. */
 export function fxAudible(f: FxSettings): boolean {
   return (
-    f.speed < 0.9999 ||
+    Math.abs(f.speed - 1) > 1e-4 ||
     Math.abs(f.outputDb) > 1e-3 ||
     f.filter.enabled ||
     f.compressor.enabled ||
     f.saturation.enabled ||
     f.width.enabled ||
     f.delay.enabled ||
-    f.reverb.enabled
+    f.reverb.enabled ||
+    f.pan.enabled ||
+    f.vinyl.enabled
   );
 }
 

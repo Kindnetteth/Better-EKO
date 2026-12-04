@@ -98,6 +98,8 @@ function App() {
       void useUpdaterStore.getState().checkSilent();
     };
     window.addEventListener("focus", onFocusCheck);
+    const onFocusLibrary = () => useLocal.getState().refreshIfStale();
+    window.addEventListener("focus", onFocusLibrary);
 
     // Offline cache: load the entry list and subscribe to download-progress events.
     void useOfflineStore.getState().load();
@@ -152,6 +154,7 @@ function App() {
     return () => {
       clearInterval(updTimer);
       window.removeEventListener("focus", onFocusCheck);
+      window.removeEventListener("focus", onFocusLibrary);
       disposed = true;
       unlistenOpen?.();
       unlistenNext?.();

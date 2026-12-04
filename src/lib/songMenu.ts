@@ -4,6 +4,7 @@ import { usePlayerStore } from "../store/usePlayerStore";
 import { useLocal } from "../local/useLocal";
 import { useLocalPlaylists } from "../local/useLocalPlaylists";
 import { useExport } from "../fx/useExport";
+import { useSound } from "../fx/useSound";
 import { isFileTrack, type Track } from "../types";
 import { fileManager } from "./platform";
 
@@ -65,6 +66,17 @@ export function songMenuItems(t: Track, queueIndex?: number): MenuItem[] {
       onSelect: () => void revealItemInDir(t.path).catch(() => {}),
     });
   items.push({ label: "Export with Sound…", onSelect: () => useExport.getState().show(t) });
+  // The playing song can keep the current sound profile as its own.
+  const snd = useSound.getState();
+  if (snd.songKey && snd.songKey === (t.path || t.id)) {
+    const own = snd.perSong[snd.songKey];
+    items.push({
+      label: own
+        ? `✓ Use "${snd.active().name}" for This Song`
+        : `Use "${snd.active().name}" for This Song`,
+      onSelect: () => snd.setForSong(!own),
+    });
+  }
   if (queueIndex != null) {
     items.push(
       { separator: true },

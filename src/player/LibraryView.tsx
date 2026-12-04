@@ -11,7 +11,9 @@ import {
   type LibraryPlaylist,
 } from "../hooks/useLibrary";
 import { OfflineView, SmartPlaylistsView } from "@pro";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { usePointerReorder } from "../hooks/usePointerReorder";
+import { addToPlaylistItems, inLibrary } from "../lib/songMenu";
 import { invoke } from "@tauri-apps/api/core";
 import { HistoryView } from "./HistoryView";
 import { useLocal } from "../local/useLocal";
@@ -148,7 +150,10 @@ function TrackRow({
   albumName,
   onPlay,
   onMenu,
-  drag,
+  reorder,
+  dropOver,
+  selecting,
+  selected,
 }: {
   t: Track;
   index: number;
@@ -159,30 +164,30 @@ function TrackRow({
   albumArtist?: string;
   coverPath?: string;
   albumName?: string;
-  onPlay: () => void;
+  onPlay: (e: React.MouseEvent) => void;
   onMenu: (e: React.MouseEvent) => void;
-  drag?: {
-    onDragStart: () => void;
-    onDragOver: (e: React.DragEvent) => void;
-    onDrop: () => void;
-    onDragEnd: () => void;
-    over: boolean;
-  };
+  /** Pointer-reorder props (a playlist's songs). */
+  reorder?: object;
+  dropOver?: boolean;
+  /** Select mode: the row toggles instead of playing. */
+  selecting?: boolean;
+  selected?: boolean;
 }) {
   const title = t.title ?? baseName(t.path) ?? "Unknown";
   const showArtist = variant === "list" || (t.artist && t.artist !== albumArtist);
   return (
     <div
-      className={`trow lrow lrow--${variant}${playing ? " playing" : ""}${gone ? " unavailable" : ""}${drag?.over ? " drop-over" : ""}`}
-      onClick={() => !gone && onPlay()}
+      className={`trow lrow lrow--${variant}${playing ? " playing" : ""}${gone ? " unavailable" : ""}${dropOver ? " drop-over" : ""}${selecting ? " selecting" : ""}${selected ? " selected" : ""}`}
+      {...reorder}
+      onClick={(e) => (selecting || !gone) && onPlay(e)}
       onContextMenu={onMenu}
       title={gone ? "File not found — it was moved or deleted" : undefined}
-      draggable={!!drag}
-      onDragStart={drag?.onDragStart}
-      onDragOver={drag?.onDragOver}
-      onDrop={drag?.onDrop}
-      onDragEnd={drag?.onDragEnd}
     >
+      {selecting && (
+        <span className="lrow-check" aria-hidden="true">
+          {selected ? "✓" : ""}
+        </span>
+      )}
       {variant === "album" ? (
         <span className="n">{playing ? <EqBars paused={paused} /> : String(index + 1)}</span>
       ) : (
@@ -361,6 +366,87 @@ function LocalPlaylistTitle({ id, name }: { id: string; name: string }) {
 /**
  * Library surface — pure presentation over the shared `useLibrary()` brain.
  */
+/** Select mode's actions for the chosen songs of an album / playlist / folder page. */
+function EditBar({
+  tracks,
+  sel,
+  setSel,
+  playlistId,
+  openAt,
+  onDone,
+}: {
+  tracks: Track[];
+  sel: Set<number>;
+  setSel: (s: Set<number>) => void;
+  playlistId?: string;
+  openAt: (items: MenuItem[]) => (e: React.MouseEvent) => void;
+  onDone: () => void;
+}) {
+  const picked = tracks.filter((_, i) => sel.has(i));
+  const outside = picked.filter((t) => isFileTrack(t) && !inLibrary(t.path));
+  const none = picked.length === 0;
+  const all = sel.size === tracks.length;
+  const ps = usePlayerStore.getState;
+  return (
+    <div className="lib-edit" role="toolbar" aria-label="Selected songs">
+      <span className="lib-edit__count">{none ? "Select songs" : `${picked.length} selected`}</span>
+      <button
+        className="set-link"
+        onClick={() => setSel(all ? new Set() : new Set(tracks.map((_, i) => i)))}
+      >
+        {all ? "Select None" : "Select All"}
+      </button>
+      <div className="spacer" />
+      <button className="btn ghost" disabled={none} onClick={() => ps().setQueue(picked, true)}>
+        Play
+      </button>
+      <button className="btn ghost" disabled={none} onClick={() => ps().playNext(picked)}>
+        Play Next
+      </button>
+      <button className="btn ghost" disabled={none} onClick={() => ps().addToQueue(picked)}>
+        Add to Queue
+      </button>
+      <button
+        className="btn ghost"
+        disabled={none}
+        onClick={(e) => {
+          const items = addToPlaylistItems(picked);
+          const sub = items[0] && "submenu" in items[0] ? items[0].submenu : items;
+          openAt(sub ?? items)(e);
+        }}
+      >
+        Add to Playlist…
+      </button>
+      {outside.length > 0 && (
+        <button
+          className="btn ghost"
+          onClick={() => void useLocal.getState().addFiles(outside.map((t) => t.path))}
+        >
+          Add to Library
+        </button>
+      )}
+      {playlistId && (
+        <button
+          className="btn ghost danger"
+          disabled={none}
+          onClick={() => {
+            useLocalPlaylists.getState().setTracks(
+              playlistId,
+              tracks.filter((_, i) => !sel.has(i)),
+            );
+            setSel(new Set());
+          }}
+        >
+          Remove
+        </button>
+      )}
+      <button className="btn" onClick={onDone}>
+        Done
+      </button>
+    </div>
+  );
+}
+
 export function LibraryView() {
   const lib = useLibrary();
   const localError = useLocal((s) => s.error);
@@ -368,8 +454,18 @@ export function LibraryView() {
   const missing = useMissing(lib.detail?.localPlaylistId ? lib.detail.tracks : undefined);
   const { open: openMenu, openAt, menu } = useContextMenu();
   const [trackSort, setTrackSort] = useState<"title" | "artist" | "album" | "time">("artist");
-  const [dragFrom, setDragFrom] = useState<number | null>(null);
-  const [dragOver, setDragOver] = useState<number | null>(null);
+  const plNow = lib.detail?.localPlaylistId;
+  const reorder = usePointerReorder((from, to) => {
+    if (plNow) useLocalPlaylists.getState().move(plNow, from, to);
+  });
+  // Select mode on an album / playlist / folder page: pick songs, then act on them all.
+  const [editing, setEditing] = useState(false);
+  const [sel, setSel] = useState<Set<number>>(() => new Set());
+  const anchor = useRef<number | null>(null);
+  useEffect(() => {
+    setEditing(false);
+    setSel(new Set());
+  }, [lib.screenKey]);
 
   const {
     source,
@@ -486,34 +582,29 @@ export function LibraryView() {
           gone={gone}
           albumArtist={d?.kind === "album" ? d.artist : undefined}
           albumName={lib.albumNameOf(t)}
-          onPlay={() => {
+          selecting={editing && !!d}
+          selected={editing && sel.has(i)}
+          onPlay={(e) => {
+            if (editing && d) {
+              if (reorder.consumeClick()) return;
+              const next = new Set(sel);
+              if (e.shiftKey && anchor.current != null) {
+                const [a, b] = [Math.min(anchor.current, i), Math.max(anchor.current, i)];
+                for (let k = a; k <= b; k++) next.add(k);
+              } else if (next.has(i)) next.delete(i);
+              else next.add(i);
+              anchor.current = i;
+              setSel(next);
+              return;
+            }
+            if (plId && reorder.consumeClick()) return;
             // Skip unavailable files so one moved file can't break the run.
             const playable = list.filter((x) => !missing.has(x.path));
             lib.playFrom(playable, playable.indexOf(t));
           }}
           onMenu={openMenu(lib.trackMenuItems(list, i))}
-          drag={
-            plId
-              ? {
-                  over: dragOver === i && dragFrom !== i,
-                  onDragStart: () => setDragFrom(i),
-                  onDragOver: (e) => {
-                    e.preventDefault();
-                    setDragOver(i);
-                  },
-                  onDrop: () => {
-                    if (dragFrom != null && dragFrom !== i)
-                      useLocalPlaylists.getState().move(plId, dragFrom, i);
-                    setDragFrom(null);
-                    setDragOver(null);
-                  },
-                  onDragEnd: () => {
-                    setDragFrom(null);
-                    setDragOver(null);
-                  },
-                }
-              : undefined
-          }
+          reorder={plId ? reorder.rowProps(i) : undefined}
+          dropOver={plId != null && reorder.over === i && reorder.drag !== i}
         />
       );
     });
@@ -594,7 +685,33 @@ export function LibraryView() {
             onPlay={detail.tracks.length ? () => lib.playFrom(detail.tracks, 0) : undefined}
             onShuffle={detail.tracks.length ? () => lib.playShuffled(detail.tracks) : undefined}
             onMore={openAt(lib.detailMenuItems())}
+            extra={
+              detail.tracks.length > 0 && (
+                <button
+                  className={`btn ghost${editing ? " on" : ""}`}
+                  onClick={() => {
+                    setEditing(!editing);
+                    setSel(new Set());
+                  }}
+                >
+                  {editing ? "Done" : "Select"}
+                </button>
+              )
+            }
           />
+          {editing && detail.tracks.length > 0 && (
+            <EditBar
+              tracks={detail.tracks}
+              sel={sel}
+              setSel={setSel}
+              playlistId={detail.localPlaylistId}
+              openAt={openAt}
+              onDone={() => {
+                setEditing(false);
+                setSel(new Set());
+              }}
+            />
+          )}
           {detail.tracks.length === 0 ? (
             <div className="empty">
               {isPl
@@ -607,8 +724,10 @@ export function LibraryView() {
               {rowsFor(detail.tracks, variant, detail)}
             </div>
           )}
-          {detail.localPlaylistId && detail.tracks.length > 1 && (
-            <div className="lib-hint">Drag songs to reorder.</div>
+          {detail.localPlaylistId && detail.tracks.length > 1 && !editing && (
+            <div className="lib-hint">
+              Drag songs to reorder · Select to remove or copy several.
+            </div>
           )}
         </div>
         {menu}

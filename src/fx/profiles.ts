@@ -36,8 +36,9 @@ const cut = (kind: "lowCut" | "highCut", freq: number, slope: 12 | 24 | 48): Peq
 /** Log-spaced 20 Hz – 20 kHz, for finding an EQ's biggest boost. */
 const GRID = Array.from({ length: 160 }, (_, i) => 20 * Math.pow(1000, i / 159));
 /**
- * An EQ with automatic headroom: the preamp cuts by the curve's largest boost, so a boosted
- * profile never pushes peaks into the limiter (Keep loudness restores the level gently).
+ * An EQ with automatic headroom: the preamp cuts by the curve's largest boost, so a boost
+ * never clips; Keep loudness then brings the profile back up to the original's loudness
+ * (through the look-ahead limiter), so profiles don't just sound quieter.
  */
 const eq = (...bands: PeqBand[]): PeqParams => {
   const peak = Math.max(0, ...totalResponse({ enabled: true, preamp: 0, bands }, GRID, 48_000));
@@ -149,6 +150,47 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
         releaseMs: 300,
       };
       f.width = { ...f.width, enabled: true, width: 0.92 };
+    }),
+  },
+
+  {
+    // Nightcore / "sped up": the whole track faster and higher together (+25% ≈ +3.9
+    // semitones), with a little extra snap in the lows and air on top, as the edits do.
+    id: "sped-up",
+    name: "Sped Up",
+    builtIn: true,
+    group: "Vibes",
+    blurb: "Nightcore: faster, higher and brighter",
+    eq: eq(band("lowShelf", 90, 2), band("highShelf", 9000, 2.5)),
+    fx: fx((f) => {
+      f.speed = 1.25;
+      f.compressor = { ...f.compressor, enabled: true, amount: 0.2, ratio: 2.5 };
+    }),
+  },
+  {
+    // 8D audio: the centre of the mix circling you, rendered binaurally from a measured
+    // Neumann KU100 head — its pinna and head-shadow shaping at every angle, the arrival
+    // difference between the ears, and Blauert's directional bands (more ~500 Hz / 4 kHz
+    // in front, ~1 kHz / 10 kHz behind) to make front and back unmistakable — in a still
+    // room whose early reflections move with it, and a short tail outside your head.
+    id: "8d",
+    name: "8D Audio",
+    builtIn: true,
+    group: "Vibes",
+    blurb: "Circles around your head (use headphones)",
+    eq: FLAT_EQ,
+    fx: fx((f) => {
+      f.pan = { enabled: true, rate: 0.1, depth: 1 };
+      f.reverb = {
+        ...f.reverb,
+        enabled: true,
+        size: 0.45,
+        decay: 1.2,
+        damping: 0.5,
+        mix: 0.16,
+        preDelayMs: 18,
+        width: 1,
+      };
     }),
   },
 
@@ -367,7 +409,6 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
         width: 0.7,
       };
       f.width = { ...f.width, enabled: true, width: 0.5 };
-      f.outputDb = -3;
     }),
   },
   {
@@ -396,7 +437,95 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
         width: 0.6,
       };
       f.width = { ...f.width, enabled: true, width: 0.5 };
-      f.outputDb = -2;
+    }),
+  },
+
+  {
+    // Outside the club: the building's walls pass the kick and bass and little else (a
+    // brick façade loses 40–50 dB above 1 kHz), a door leaks some upper mids, and the
+    // street adds short, dark reflections off the buildings around you.
+    id: "outside-club",
+    name: "Outside the Club",
+    builtIn: true,
+    group: "Places",
+    blurb: "Queuing on the street, the bass through the walls",
+    eq: eq(
+      cut("lowCut", 30, 24),
+      band("bell", 55, 5, 1),
+      band("highShelf", 150, -16, 0.6),
+      band("highShelf", 700, -12, 0.6),
+      band("bell", 1800, 4, 1.5),
+      band("highShelf", 5000, -8, 0.6),
+    ),
+    fx: fx((f) => {
+      f.compressor = { ...f.compressor, enabled: true, amount: 0.5, ratio: 4 };
+      f.width = { ...f.width, enabled: true, width: 0.3 };
+      f.reverb = {
+        ...f.reverb,
+        enabled: true,
+        size: 0.4,
+        decay: 1,
+        damping: 0.7,
+        mix: 0.25,
+        preDelayMs: 20,
+        width: 0.8,
+      };
+      f.outputDb = -6;
+    }),
+  },
+  {
+    // A parking garage / concrete stairwell: hard parallel surfaces, almost no absorption,
+    // so a long bright tail (2.5–3 s) with a flutter echo between walls ~5 m apart (28 ms); concrete
+    // swallows a little of the very top and the lowest bass doesn't build up in the open.
+    id: "parking-garage",
+    name: "Parking Garage",
+    builtIn: true,
+    group: "Places",
+    blurb: "Concrete stairwell: long, bright and fluttery",
+    eq: eq(cut("lowCut", 60, 12), band("bell", 2500, 2, 1), band("highShelf", 10000, -2)),
+    fx: fx((f) => {
+      f.delay = { ...f.delay, enabled: true, timeMs: 28, feedback: 0.5, mix: 0.12, tone: 0.75 };
+      f.reverb = {
+        ...f.reverb,
+        enabled: true,
+        size: 0.7,
+        decay: 2.8,
+        damping: 0.15,
+        mix: 0.35,
+        preDelayMs: 12,
+        width: 0.9,
+      };
+    }),
+  },
+  {
+    // A stadium: a PA heard from the stands — air absorption over 60–100 m eats the top,
+    // the subs carry, the far stand returns a ~180 ms slap, the bowl a huge, wide tail.
+    id: "stadium",
+    name: "Stadium",
+    builtIn: true,
+    group: "Places",
+    blurb: "From the stands: huge, wide, with a slap off the far side",
+    eq: eq(
+      cut("lowCut", 35, 24),
+      band("lowShelf", 100, 3),
+      band("highShelf", 4000, -4),
+      band("highShelf", 9000, -8),
+      cut("highCut", 14000, 24),
+    ),
+    fx: fx((f) => {
+      f.compressor = { ...f.compressor, enabled: true, amount: 0.35, ratio: 3 };
+      f.width = { ...f.width, enabled: true, width: 1.2 };
+      f.delay = { ...f.delay, enabled: true, timeMs: 180, feedback: 0.2, mix: 0.18, tone: 0.3 };
+      f.reverb = {
+        ...f.reverb,
+        enabled: true,
+        size: 0.95,
+        decay: 3.5,
+        damping: 0.6,
+        mix: 0.3,
+        preDelayMs: 60,
+        width: 1,
+      };
     }),
   },
 
@@ -476,6 +605,26 @@ export const BUILT_IN_PROFILES: SoundProfile[] = [
       f.saturation = { ...f.saturation, enabled: true, drive: 5, tone: 0.2, mix: 0.4 };
     }),
   },
+  {
+    // A record: surface crackle and hiss, the platter's slow wow, the RIAA chain's warm
+    // lows and softened top, a little cartridge saturation and ~25 dB channel separation.
+    id: "vinyl",
+    name: "Vinyl",
+    builtIn: true,
+    group: "Devices",
+    blurb: "A record on a turntable: crackle, warmth and wow",
+    eq: eq(
+      band("lowShelf", 150, 1.5),
+      band("bell", 3000, -1, 1),
+      band("highShelf", 12000, -3),
+      cut("highCut", 16000, 12),
+    ),
+    fx: fx((f) => {
+      f.saturation = { ...f.saturation, enabled: true, drive: 3, tone: 0.3, mix: 0.3 };
+      f.width = { ...f.width, enabled: true, width: 0.85 };
+      f.vinyl = { enabled: true, crackle: 0.4, noise: 0.5, wow: 0.3 };
+    }),
+  },
 ];
 
 /** Profiles in picker order, under their headings (`null` = no heading, e.g. Original). */
@@ -491,7 +640,11 @@ export function groupProfiles(all: SoundProfile[]): [string | null, SoundProfile
 }
 
 /** Profiles that were renamed, so a saved choice still finds its profile. */
-export const RENAMED_PROFILES: Record<string, string> = { distant: "next-room", warm: "tape" };
+export const RENAMED_PROFILES: Record<string, string> = {
+  distant: "next-room",
+  warm: "tape",
+  "8d-binaural": "8d",
+};
 
 /** The old 10-band Simple EQ as Advanced EQ bands (used once, to migrate). */
 const GRAPHIC_FREQS = [60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000];

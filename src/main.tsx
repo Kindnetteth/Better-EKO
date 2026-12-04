@@ -38,6 +38,6 @@ const isMini = label === "mini";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    {isMini ? <MiniWindow /> : label === "visualizer" ? <VizWindow /> : <App />}
+    {isMini ? <MiniWindow /> : label.startsWith("visualizer") ? <VizWindow /> : <App />}
   </React.StrictMode>,
 );

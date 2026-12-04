@@ -14,7 +14,8 @@ const LO = 20;
 const HI = 20000;
 const RANGE_TOP = 0;
 const RANGE_BOTTOM = -96;
-const PX_PER_FRAME = 2;
+/** Scroll speed (px/s): steady, by time, whether or not new analysis has arrived. */
+const PX_PER_S = 60;
 const GRID_HZ = [50, 100, 200, 500, 1000, 2000, 5000, 10000];
 
 /** 256-entry map: black → purple → magenta → orange → yellow-white (inferno-like). */
@@ -41,12 +42,14 @@ const LUT: Uint8ClampedArray = (() => {
   return out;
 })();
 
+const SILENT = new Array<number>(96).fill(-200);
+
 export function Spectrogram() {
   const buf = useRef<HTMLCanvasElement | null>(null);
-  const lastSeq = useRef(-1);
+  const acc = useRef(0);
   useEffect(() => nativeEngine.useSpectrumFeed(), []);
 
-  const ref = useCanvasLoop(({ ctx, w, h, ink, hint }) => {
+  const ref = useCanvasLoop(({ ctx, w, h, dt, ink, hint }) => {
     const padL = 30;
     const padB = 16;
     const pw = Math.max(1, Math.floor(w - padL - 6));
@@ -63,15 +66,13 @@ export function Spectrogram() {
     }
     const octx = off.getContext("2d")!;
     const ps = usePlayerStore.getState();
-    const frame = ps.engineActive ? nativeEngine.getSpectrum() : [];
-    // Scroll by the number of analysis frames that arrived (~30/s), not by redraws, so the
-    // time axis stays correct even when the display redraws slowly.
-    const seq = nativeEngine.getSpectrumSeq();
-    const fresh =
-      lastSeq.current < 0 ? 1 : Math.min(seq - lastSeq.current, Math.ceil(pw / PX_PER_FRAME));
-    lastSeq.current = seq;
-    if (frame.length && fresh > 0) {
-      const step = PX_PER_FRAME * fresh;
+    // Paused or stopped: keep scrolling, with silence (like a hardware analyser).
+    const live = ps.engineActive && ps.isPlaying ? nativeEngine.getSpectrum() : [];
+    acc.current += dt * PX_PER_S;
+    const step = Math.min(pw, Math.floor(acc.current));
+    acc.current -= step;
+    if (step > 0) {
+      const frame = live.length ? live : SILENT;
       const slope = useSettingsStore.getState().spectrumSlope;
       const hi = Math.min(HI, (ps.engineInfo?.rate ?? 44100) / 2);
       const span = Math.log(hi / LO);
@@ -96,7 +97,12 @@ export function Spectrogram() {
     }
 
     ctx.clearRect(0, 0, w, h);
-    ctx.drawImage(off, padL, 6);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padL, 6, pw, ph);
+    ctx.clip();
+    ctx.drawImage(off, padL - acc.current, 6);
+    ctx.restore();
     // Frequency axis
     const hi = Math.min(HI, (ps.engineInfo?.rate ?? 44100) / 2);
     const span = Math.log(hi / LO);

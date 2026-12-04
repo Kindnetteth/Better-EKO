@@ -1263,6 +1263,10 @@ button.np-art:hover {
   font: 600 16px/1 var(--font);
   cursor: pointer;
 }
+.mdv-btn svg {
+  display: block;
+  margin: auto;
+}
 .mdv-btn:hover {
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
@@ -1348,19 +1352,20 @@ button.np-art:hover {
 }
 .np-simple__bg {
   position: absolute;
-  inset: -12%;
+  inset: 0;
   z-index: -1;
-  filter: blur(70px) saturate(1.4);
-  opacity: 0.38;
   pointer-events: none;
-}
-.np-simple__bg img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  background:
+    radial-gradient(ellipse 45% 55% at 30% 62%, rgba(var(--art), 0.16), transparent 70%),
+    linear-gradient(to top, rgba(var(--art), 0.3), rgba(var(--art), 0.1) 45%, transparent 80%);
+  /* Soft on the left too, so it never shows a hard edge beside the sidebar. */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18%);
+  mask-image: linear-gradient(to right, transparent, #000 18%);
+  transition: background 0.8s ease;
+  animation: fade 0.9s ease backwards;
 }
 [data-theme="light"] .np-simple__bg {
-  opacity: 0.28;
+  opacity: 0.7;
 }
 .np-simple__body {
   display: flex;
@@ -1481,9 +1486,6 @@ button.np-art:hover {
 }
 .np-anim {
   animation: np-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-.np-simple.np-anim .np-simple__bg {
-  animation: fade 0.7s ease backwards;
 }
 .np-simple.np-anim .np-simple__body > :first-child,
 .np-deck.np-anim .np-hero > :first-child {
@@ -1827,6 +1829,114 @@ label.imp-list:hover {
   align-self: stretch;
   margin: 6px 4px;
   background: rgba(255, 255, 255, 0.18);
+}
+.mdv-displays {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: 300px;
+  padding: 8px;
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: rgba(255, 255, 255, 0.9);
+  font: 500 12px var(--font);
+  animation: fade 0.18s ease;
+}
+.mdv-displays__h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 8px 10px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+.mdv-displays__x {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 11px;
+}
+.mdv-displays__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mdv-displays__row:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.mdv-displays__name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mdv-displays__res {
+  font: 500 10.5px var(--mono);
+  color: rgba(255, 255, 255, 0.45);
+}
+.mdv-displays__sw {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.18);
+  transition: background 0.2s;
+}
+.mdv-displays__sw::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+.mdv-displays__row.on .mdv-displays__sw {
+  background: var(--accent);
+}
+.mdv-displays__row.on .mdv-displays__sw::after {
+  transform: translateX(12px);
+}
+.mdv-displays__foot {
+  display: flex;
+  gap: 6px;
+  padding: 6px 4px 2px;
+}
+.mdv-displays__foot button {
+  flex: 1;
+  padding: 7px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font: 600 11px var(--font);
+  cursor: pointer;
+}
+.mdv-displays__foot button:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.mdv-displays__foot button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 .viz-window {
   background: #000;
@@ -2202,8 +2312,63 @@ label.imp-list:hover {
 .lrow.drop-over {
   box-shadow: inset 0 2px 0 var(--accent);
 }
-.lrow[draggable="true"] {
+.lrow[data-reorder-index] {
   cursor: grab;
+  touch-action: none;
+}
+.lrow.selecting {
+  position: relative;
+  padding-left: 42px;
+  cursor: pointer;
+}
+.lrow-check {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px rgba(var(--accent-rgb), 0.55);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--accent-ink);
+}
+.lrow.selected {
+  background: rgba(var(--accent-rgb), 0.12);
+}
+.lrow.selected .lrow-check {
+  background: var(--accent);
+  box-shadow: none;
+}
+.lib-edit {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin: 4px 0 10px;
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--lift);
+  font-size: 12px;
+}
+.lib-edit__count {
+  font-weight: 700;
+  color: var(--ink);
+}
+.lib-edit .btn {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+.lib-edit .btn:disabled {
+  opacity: 0.4;
+  pointer-events: none;
 }
 @media (max-width: 760px) {
   .lrow--list,
@@ -2445,6 +2610,26 @@ label.imp-list:hover {
 .sndp-pill.on {
   color: var(--accent);
 }
+.sndp-song {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 0;
+  font-size: 11.5px;
+  color: var(--ink-2, var(--ink));
+  cursor: pointer;
+}
+.sndp-song.off {
+  opacity: 0.45;
+  cursor: default;
+}
+.sndp-song input {
+  accent-color: var(--accent);
+}
+.sndp-pin {
+  color: var(--accent);
+  font-size: 10px;
+}
 .sndp-dot {
   width: 6px;
   height: 6px;
@@ -2452,10 +2637,12 @@ label.imp-list:hover {
   background: var(--accent);
 }
 .sndp-pop {
-  position: absolute;
-  top: calc(100% + 8px);
+  position: fixed;
+  top: 0;
   left: 0;
-  z-index: 90;
+  z-index: 400;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   width: min(420px, 80vw);
   padding: 10px;
   border-radius: 14px;

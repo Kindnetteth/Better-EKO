@@ -327,6 +327,8 @@ interface PlayerState {
   setParamEqBands: (bands: ParamBand[]) => void;
   cycleRepeat: () => void;
   toggleShuffle: () => void;
+  /** Replace the queue with `list` and play from `start` (shuffled after it, when on). */
+  playList: (list: Track[], start: number) => void;
   setReplayGainMode: (mode: ReplayGainMode) => void;
   setScrobbleEnabled: (on: boolean) => void;
   startSleepTimer: (preset: SleepPreset) => void;
@@ -625,6 +627,26 @@ function syncVol() {
 
 /** Hand the engine the whole queue. It owns what plays next, and this is how it hears about
  *  every change to the list. */
+/** Measures a track's loudness before it starts, so normalization applies from the
+ * first sample (set by `startNormalization`). Resolves true when it changed the gains. */
+let gainPrimer: ((t: Track) => Promise<boolean>) | null = null;
+export function setGainPrimer(fn: ((t: Track) => Promise<boolean>) | null) {
+  gainPrimer = fn;
+}
+let playToken = 0;
+
+/** The queue's order before shuffle (qids), to put back when shuffle is turned off. */
+let unshuffled: string[] | null = null;
+/** `first` (if given) at the top, everything else in random order after it. */
+function shuffled<T>(list: T[], first: number | null): T[] {
+  const rest = list.filter((_, i) => i !== first);
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+  return first != null && list[first] ? [list[first], ...rest] : rest;
+}
+
 function syncQueue() {
   intent();
   void player.sync(usePlayerStore.getState().tracks.map(toQueueItem));
@@ -685,7 +707,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   resyncEngine: () => {
     const s = get();
     intent();
-    void player.setModes(s.repeat, s.shuffle);
+    void player.setModes(s.repeat, false);
     void player.setScrobble(s.scrobbleEnabled);
     syncEq();
     syncPeq();
@@ -769,9 +791,22 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   playAt: async (index) => {
+    const token = ++playToken;
+    const first = get().tracks[index];
+    if (!first?.qid) return;
+    // Normalization on and this file never measured: measure it first (cached on disk
+    // after), or its opening plays at the wrong level until the gain arrives.
+    if (gainPrimer && (await gainPrimer(first))) {
+      if (token !== playToken) return;
+      await player.sync(get().tracks.map(toQueueItem)).catch(() => {});
+    }
+    if (token !== playToken) return;
     const { tracks, currentIndex: prevIndex, pendingResumeSec } = get();
+    const i = tracks.findIndex((t) => t.qid === first.qid);
+    if (i < 0) return;
+    index = i;
     const track = tracks[index];
-    if (!track?.qid) return;
+    if (!track.qid) return;
     // The engine resumes a restored track itself; this only shows where it will start.
     const resumeSec = pendingResumeSec != null && index === prevIndex ? pendingResumeSec : null;
     intent();
@@ -1093,14 +1128,47 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const repeat: RepeatMode = cur === "off" ? "all" : cur === "all" ? "one" : "off";
     set({ repeat });
     intent();
-    void player.setModes(repeat, get().shuffle);
+    void player.setModes(repeat, false);
   },
 
+  // Shuffle reorders the queue itself — what's playing on top, the rest in random order —
+  // so Up Next always lists exactly what plays, top to bottom. Off puts the order back.
+  // (The engine always plays the queue in order.)
   toggleShuffle: () => {
     const shuffle = !get().shuffle;
-    set({ shuffle });
+    const { tracks, currentIndex } = get();
+    const curQid = currentIndex != null ? tracks[currentIndex]?.qid : undefined;
+    let next = tracks;
+    if (shuffle) {
+      unshuffled = tracks.map((t) => t.qid ?? t.id);
+      next = shuffled(tracks, currentIndex);
+    } else if (unshuffled) {
+      const at = new Map(unshuffled.map((q, i) => [q, i]));
+      next = [...tracks].sort(
+        (a, b) => (at.get(a.qid ?? a.id) ?? Infinity) - (at.get(b.qid ?? b.id) ?? Infinity),
+      );
+      unshuffled = null;
+    }
+    const idx = curQid ? next.findIndex((t) => t.qid === curQid) : -1;
+    set({ shuffle, tracks: next, currentIndex: idx >= 0 ? idx : null });
+    syncQueue();
     intent();
-    void player.setModes(get().repeat, shuffle);
+    void player.setModes(get().repeat, false);
+  },
+
+  playList: (list, start) => {
+    if (!list.length) return;
+    if (get().shuffle) {
+      // Shuffle on: the chosen song first, the rest shuffled; off later restores the list.
+      const withIds = withQids(list);
+      unshuffled = withIds.map((t) => t.qid ?? t.id);
+      set({ tracks: shuffled(withIds, Math.max(0, start)), currentIndex: null });
+      syncQueue();
+      void get().playAt(0);
+      return;
+    }
+    get().setQueue(list, false);
+    void get().playAt(Math.max(0, start));
   },
 
   // Volume normalisation. Off keeps the bit-perfect path; track/album apply the file's

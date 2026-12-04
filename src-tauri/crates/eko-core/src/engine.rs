@@ -1471,7 +1471,24 @@ fn decode_and_play(
     let pc = out_ch.min(MAX_CH);
     let mut chain = crate::fx::Chain::prepare(out_rate, out_ch.min(2));
     let mut eqg = EqGlide::default();
-    let mut speed = crate::fx::Smooth::new(1.0, 0.15, out_rate as f32);
+    let mut speed;
+    // Start settled: the EQ, effects and speed are at their settings from the first
+    // sample (gliding in from flat let the opening play unprocessed, then "kick in").
+    {
+        let dsp0 = dsp_output.read();
+        eqg.step(dsp0, out_rate as usize * 4, out_rate as f32);
+        speed = crate::fx::Smooth::new(dsp0.fx.speed, 0.15, out_rate as f32);
+        if dsp0.fx.audible() {
+            let mut silent = [0.0f32; MAX_CH];
+            let n = out_ch.min(2);
+            for _ in 0..out_rate {
+                silent[..n].iter_mut().for_each(|x| *x = 0.0);
+                chain.pre(&mut silent[..n], &dsp0.fx);
+                chain.post(&mut silent[..n], &dsp0.fx);
+            }
+            chain.reset();
+        }
+    }
     let mut fpos = 0.0f64;
     let mut lufs_bits = u32::MAX;
     let alive = OutputAlive::new();

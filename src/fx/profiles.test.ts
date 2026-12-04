@@ -188,4 +188,39 @@ describe("Vibes", () => {
     expect(o.eq.bands).toHaveLength(0);
     expect(o.fx.speed).toBe(1);
   });
+
+  it("Sped Up runs faster and higher; 8D orbits the head", () => {
+    expect(get("sped-up").fx.speed).toBeGreaterThan(1.15);
+    const d = get("8d").fx;
+    expect(d.pan.enabled && d.pan.depth).toBeGreaterThan(0.8);
+    expect(1 / d.pan.rate).toBeGreaterThan(5); // a slow orbit, several seconds
+  });
+
+  it("Outside the Club: the bass carries through the walls, the rest is gone", () => {
+    const p = get("outside-club");
+    expect(at(p, 55) - at(p, 1000)).toBeGreaterThan(20);
+    expect(at(p, 55) - at(p, 8000)).toBeGreaterThan(30);
+    expect(p.fx.outputDb).toBeLessThan(0);
+  });
+
+  it("Parking Garage: a long, bright tail with flutter between parallel walls", () => {
+    const f = get("parking-garage").fx;
+    expect(f.reverb.decay).toBeGreaterThan(2);
+    expect(f.reverb.damping).toBeLessThan(0.3);
+    expect(f.delay.timeMs).toBeLessThan(80);
+  });
+
+  it("Stadium: air absorption over distance, a slap off the far stand, a huge tail", () => {
+    const p = get("stadium");
+    expect(at(p, 10000) - at(p, 1000)).toBeLessThan(-8);
+    expect(p.fx.delay.timeMs).toBeGreaterThan(120);
+    expect(p.fx.reverb.size).toBeGreaterThan(0.85);
+    expect(p.fx.reverb.preDelayMs).toBeGreaterThan(40);
+  });
+
+  it("Vinyl: crackle and wow, a softened top", () => {
+    const p = get("vinyl");
+    expect(p.fx.vinyl.enabled).toBe(true);
+    expect(at(p, 15000)).toBeLessThan(-3);
+  });
 });

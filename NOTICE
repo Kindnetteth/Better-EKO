@@ -33,3 +33,12 @@ MP3 export uses the LAME MP3 encoder (https://lame.sourceforge.io), via the
 mp3lame-sys / mp3lame-encoder crates, under the GNU Lesser General Public
 License (LGPL). It is built from source with EKO; EKO's complete source is
 public, so it can be rebuilt against a modified LAME.
+
+Head-related impulse responses (8D effect)
+------------------------------------------
+The 8D effect uses the Neumann KU100 circular far-field HRIR set (HRIR_CIRC360)
+by Benjamin Bernschütz, TH Köln: "A Spherical Far Field HRIR/HRTF Compilation
+of the Neumann KU 100", Fortschritte der Akustik – AIA-DAGA 2013, pp. 592–595,
+doi:10.5281/zenodo.3928297, licensed under Creative Commons Attribution 3.0
+Unported (https://creativecommons.org/licenses/by/3.0/). EKO keeps the ear-level
+responses in 5° steps, converted to 16-bit and minimum phase.

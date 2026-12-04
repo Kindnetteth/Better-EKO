@@ -117,3 +117,4 @@ see [NOTICE](./NOTICE) for the EKO brand terms.
 
 Built with [Tauri](https://tauri.app), [Symphonia](https://github.com/pdeljanov/Symphonia),
 [cpal](https://github.com/RustAudio/cpal), [lofty](https://github.com/Serial-ATA/lofty-rs) and React.
+The 8D effect uses the Neumann KU100 HRIR set by Benjamin Bernschütz, TH Köln ([CC BY 3.0](https://doi.org/10.5281/zenodo.3928297)).

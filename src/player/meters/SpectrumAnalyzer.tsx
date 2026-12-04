@@ -46,6 +46,7 @@ export function SpectrumAnalyzer({ className }: { className?: string }) {
     const rate = ps.engineInfo?.rate ?? 44100;
     const hi = Math.min(HI, rate / 2);
     const frame = ps.engineActive ? nativeEngine.getSpectrum() : [];
+    const attack = 1 - Math.exp(-dt / 0.012);
     if (frame.length) s.raw = frame;
     const n = frame.length || s.level.length || 96;
     if (s.level.length !== n) {
@@ -148,7 +149,11 @@ export function SpectrumAnalyzer({ className }: { className?: string }) {
       const f1 = LO * Math.exp((span * (b + 1)) / n);
       const fc = Math.sqrt(f0 * f1);
       const target = frame.length ? frame[b] + spectrumSlope * Math.log2(fc / 1000) : BOTTOM_DB;
-      s.level[b] = target >= s.level[b] ? target : Math.max(target, s.level[b] - RELEASE_DB_S * dt);
+      // A very short attack (~12 ms) so rises glide between analysis frames, not step.
+      s.level[b] =
+        target >= s.level[b]
+          ? s.level[b] + (target - s.level[b]) * attack
+          : Math.max(target, s.level[b] - RELEASE_DB_S * dt);
       if (s.level[b] >= s.peak[b]) {
         s.peak[b] = s.level[b];
         s.age[b] = 0;

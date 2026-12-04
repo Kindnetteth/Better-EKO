@@ -8,6 +8,67 @@ The project is pre-1.0 — the API and feature set are still settling.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-04
+
+### Added
+- **Six new sound profiles:** **Sped Up** (nightcore: faster, higher, brighter), **8D Audio**
+  (the song circles your head, rendered binaurally from a measured Neumann KU100 dummy head with directional-band shaping so front and back are clear, in a room whose reflections move with it; use headphones),
+  **Outside the Club** (the bass through the walls from the street), **Parking Garage** (a
+  long, bright concrete tail with flutter echo), **Stadium** (from the stands: air-softened
+  top, a slap off the far side, a huge wide tail) and **Vinyl** (crackle, surface hiss, platter
+  wow and a warm, softened top).
+- **New effects in Advanced Sound:** **8D** (orbit speed, depth) and **Vinyl** (crackle,
+  surface noise, wow). **Speed** now goes up to 150% as well as down.
+- **Per-song sound profiles:** in the sound picker, "Use this profile for this song only".
+  That song switches to its profile whenever it plays; every other song keeps yours.
+- **Visualizer on several displays:** the 🖥 button on the visualizer's bar lists your
+  screens; switch any on to fill it with the visualizer. Every screen draws the identical
+  frame: the leading window shares each frame's audio, clock and random seed.
+- **Playlists:** drag songs to reorder (now works on Windows and macOS). **Select** on any
+  album, playlist or folder page picks several songs (click, Shift-click for a range) to play,
+  play next, queue, add to a playlist, add to the library, or remove from the playlist.
+- **Add to Library** for playlist songs that aren't in your library (the playlist's ⋯ menu,
+  or Select).
+- **Remove Folder from Library** in a folder's menu; the library quietly rescans when you come
+  back to EKO, so songs and folders deleted on disk disappear on their own.
+
+### Changed
+- **Meters are smooth:** they read the engine every frame instead of ~30×/s, the waveform
+  and spectrogram scroll continuously by time (sub-pixel), and analyzer and loudness bars
+  glide between readings. The waveform, spectrogram and loudness graph keep scrolling when
+  paused, like a hardware meter. Full-screen meters are far cheaper to draw.
+- **Simple Now Playing** has a new backdrop for songs with art: a soft wash of the cover's
+  main colour rising from the bottom, instead of a heavy blur that flickered and ended in a
+  hard frame. Songs without art keep the plain background.
+- The **loudness meter's** big number is short-term loudness (integrated is listed below).
+- The **stereo meter** draws at full screen resolution (it was soft on Retina screens).
+- The visualizer's controls reliably hide after 2.5 s without mouse movement (Windows).
+- Clicking a song in **History** plays just that song (the queue becomes that one song).
+
+### Fixed
+- **Profiles no longer play quieter than the original.** Each profile turns down by its
+  biggest EQ boost to leave room (In the Car, Sub Heavy… up to −10 dB), and Keep loudness
+  could only give 3 dB back. Now it restores the full level (up to +10 dB) through a new
+  look-ahead limiter that sees peaks 2 ms early and stays clean, and it backs off on its
+  own before the limiter would have to work hard. Shower and Underwater no longer turn
+  down on purpose; Next Room still does (it's behind a wall).
+- **Shuffle is a real shuffle:** turning it on reorders the queue (the playing song on top,
+  the rest in random order), so Up Next shows exactly what plays next, top to bottom, and
+  Previous goes back to the song you just heard. Turning it off restores the original
+  order. Playing an album or playlist with shuffle on starts from the song you picked.
+- **Normalization:** a song set to repeat no longer plays one repeat too loud (its loudness
+  was measured after the repeat was already queued). A file played for the first time with
+  normalization on is measured before it starts, so it never opens at the wrong level.
+- **Effects and EQ apply from the first sample:** a new session starts with the sound
+  profile, EQ and speed already settled instead of fading in from flat over the opening.
+- **Windows:** the visualizer's pop-out button no longer freezes the player; the window can
+  be dragged by its top edge while the visualizer is open; songs without artwork no longer
+  all show the same cover (a stray Folder.jpg is only used in a folder that is one album).
+- **Compact mode:** opening a file with EKO brings the mini player forward instead of also
+  showing the full window.
+- The **sound profile** popover on Now Playing stays on screen (flips above and scrolls when
+  there's no room).
+
 ## [0.6.1] - 2026-12-01
 
 ### Fixed

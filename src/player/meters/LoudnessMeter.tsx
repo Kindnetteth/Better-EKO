@@ -21,6 +21,8 @@ const TIPS: Record<string, string> = {
   M: "Momentary loudness (M): the last 400 ms, in LUFS. Reacts quickly — good for spotting loud moments.",
   S: "Short-term loudness (S): the last 3 seconds, in LUFS. Smoother; closest to how loud a passage feels.",
   I: "Integrated loudness (I): the whole track since it started, in LUFS (gated, per EBU R128). This is the number streaming services normalise to.",
+  Integrated:
+    "Integrated loudness: the whole track since it started, in LUFS (gated, per EBU R128). This is the number streaming services normalise to.",
   "Short-term": "Short-term loudness: the last 3 seconds, in LUFS.",
   Momentary: "Momentary loudness: the last 400 ms, in LUFS.",
   Range:
@@ -50,13 +52,25 @@ export function LoudnessMeter() {
   const lastSeq = useRef(-1);
   const shown = useRef({ at: 0, frame: nativeEngine.meters().frame });
 
-  const ref = useCanvasLoop(({ ctx, w, h, ink, hint }) => {
+  const bar = useRef<{ m: number; s: number }>({ m: BOTTOM, s: BOTTOM });
+
+  const ref = useCanvasLoop(({ ctx, w, h, dt, ink, hint }) => {
     const fr = nativeEngine.meters().frame;
+    // Bars glide (~40 ms) between meter frames instead of stepping.
+    const glide = (cur: number, v: number | null | undefined) =>
+      cur + ((v ?? BOTTOM) - cur) * (1 - Math.exp(-dt / 0.04));
+    bar.current = {
+      m: glide(bar.current.m, fr?.momentary),
+      s: glide(bar.current.s, fr?.shortTerm),
+    };
     const target = useSettingsStore.getState().loudnessTarget;
     const now = performance.now() / 1000;
     if (fr && fr.seq !== lastSeq.current) {
       lastSeq.current = fr.seq;
       hist.current.push({ t: now, s: fr.shortTerm, m: fr.momentary });
+    } else if (now - (hist.current[hist.current.length - 1]?.t ?? 0) > 0.2) {
+      // Paused or stopped: the graph keeps moving, with a gap.
+      hist.current.push({ t: now, s: null, m: null });
     }
     while (hist.current.length && now - hist.current[0].t > HISTORY_S) hist.current.shift();
     // Numbers update ~8×/s so they stay readable; bars and graph run every frame.
@@ -98,8 +112,8 @@ export function LoudnessMeter() {
 
     // Bars: M, S, I
     const bars: [string, number | null | undefined][] = [
-      ["M", fr?.momentary],
-      ["S", fr?.shortTerm],
+      ["M", fr?.momentary == null ? null : bar.current.m],
+      ["S", fr?.shortTerm == null ? null : bar.current.s],
       ["I", fr?.integrated],
     ];
     ctx.textAlign = "center";
@@ -202,15 +216,15 @@ export function LoudnessMeter() {
     let y = padT + big * 0.95;
     ctx.font = `700 ${Math.round(big)}px ui-monospace, SF Mono, Menlo, monospace`;
     ctx.fillStyle = `rgba(${ink},0.95)`;
-    ctx.fillText(fmtDb(num?.integrated), rx, y);
-    hint(rx, y - big, readW, big + 4, TIPS.I);
-    const iw = ctx.measureText(fmtDb(num?.integrated)).width;
+    ctx.fillText(fmtDb(num?.shortTerm), rx, y);
+    hint(rx, y - big, readW, big + 4, TIPS["Short-term"]);
+    const iw = ctx.measureText(fmtDb(num?.shortTerm)).width;
     ctx.font = mono(10, 600);
     ctx.fillStyle = `rgba(${ink},0.5)`;
-    ctx.fillText("LUFS I", rx + iw + 6, y);
+    ctx.fillText("LUFS S", rx + iw + 6, y);
     y += Math.round(18 * s);
     const rows: [string, string, boolean][] = [
-      ["Short-term", fmtDb(num?.shortTerm), false],
+      ["Integrated", fmtDb(num?.integrated), false],
       ["Momentary", fmtDb(num?.momentary), false],
       ["Range", num?.lra != null ? `${num.lra.toFixed(1)} LU` : "—", false],
       ["True peak", `${fmtDb(tpMax)} dBTP`, tpMax != null && tpMax > -1],

@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for the main window",
-  "windows": ["main", "mini", "playlist", "equalizer", "visualizer"],
+  "windows": ["main", "mini", "playlist", "equalizer", "visualizer", "visualizer-m*"],
   "permissions": [
     "core:default",
     "core:event:default",

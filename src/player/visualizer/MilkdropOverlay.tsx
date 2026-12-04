@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useVisualizerStore, type VizExternal } from "./useVisualizerStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 
@@ -32,6 +33,7 @@ type Butterchurn = {
         timeByteArrayL: Uint8Array;
         timeByteArrayR: Uint8Array;
       };
+      elapsedTime?: number;
     }) => void;
   };
 };
@@ -65,6 +67,124 @@ function loadLib() {
  * `standalone`: rendered as the whole of the visualizer's own window (pop-out / background,
  * see `viz.rs`) instead of as an overlay in the main window.
  */
+/** This window's label; mirrors (one per screen, see `viz_mirror`) are "visualizer-m<i>". */
+const LABEL = (() => {
+  try {
+    return getCurrentWindow().label;
+  } catch {
+    return "main";
+  }
+})();
+const IS_MIRROR = LABEL.startsWith("visualizer-m");
+/** Who leads when several visualizer windows run (lowest wins): the main window's overlay,
+ * then the pop-out / background window, then the mirrors by screen. */
+const RANK = IS_MIRROR ? 10 + Number(LABEL.slice(12) || 0) : LABEL === "visualizer" ? 1 : 0;
+
+/** Seeded random (mulberry32). Swapped in for Math.random only while Butterchurn runs, so
+ * every window's presets draw the same "random" numbers. */
+let seedState = 1;
+const seeded = () => {
+  seedState = (seedState + 0x6d2b79f5) | 0;
+  let t = seedState;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+function withSeed<T>(fn: () => T): T {
+  const orig = Math.random;
+  Math.random = seeded;
+  try {
+    return fn();
+  } finally {
+    Math.random = orig;
+  }
+}
+const toB64 = (a: Uint8Array) => {
+  let s = "";
+  for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]);
+  return btoa(s);
+};
+const fromB64 = (s: string, out: Uint8Array) => {
+  const b = atob(s);
+  for (let i = 0; i < out.length && i < b.length; i++) out[i] = b.charCodeAt(i);
+};
+interface Clock {
+  time: number;
+  frameNum: number;
+  fps: number;
+}
+type FramePayload = Clock & { from: string; rank: number; a: string };
+type PresetPayload = {
+  from: string;
+  rank: number;
+  name: string;
+  seed: number;
+  blend: number;
+} & Clock;
+
+interface VizMonitor {
+  index: number;
+  name: string;
+  width: number;
+  height: number;
+  mirrored: boolean;
+}
+
+/** The Displays menu: tick the screens the visualizer should fill (mirrored). */
+function DisplaysMenu({ onClose }: { onClose: () => void }) {
+  const [mons, setMons] = useState<VizMonitor[]>([]);
+  useEffect(() => {
+    const load = () =>
+      void invoke<VizMonitor[]>("viz_monitors")
+        .then(setMons)
+        .catch(() => {});
+    load();
+    const un = listen("viz-mirrors", load);
+    return () => {
+      void un.then((f) => f());
+    };
+  }, []);
+  const set = (on: number[]) => void invoke("viz_mirror", { monitors: on }).catch(() => {});
+  const picked = mons.filter((m) => m.mirrored).map((m) => m.index);
+  return (
+    <div
+      className="mdv-displays"
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      <div className="mdv-displays__h">
+        Show on displays
+        <button className="mdv-displays__x" onClick={onClose} aria-label="Close">
+          ✕
+        </button>
+      </div>
+      {mons.map((m) => (
+        <button
+          key={m.index}
+          className={`mdv-displays__row${m.mirrored ? " on" : ""}`}
+          onClick={() =>
+            set(m.mirrored ? picked.filter((i) => i !== m.index) : [...picked, m.index])
+          }
+        >
+          <span className="mdv-displays__name">{m.name}</span>
+          <span className="mdv-displays__res">
+            {m.width}×{m.height}
+          </span>
+          <span className="mdv-displays__sw" aria-hidden="true" />
+        </button>
+      ))}
+      {mons.length > 1 && (
+        <div className="mdv-displays__foot">
+          <button onClick={() => set(mons.map((m) => m.index))}>All</button>
+          <button disabled={!picked.length} onClick={() => set([])}>
+            None
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }) {
   const storeOpen = useVisualizerStore((s) => s.open);
   const external = useVisualizerStore((s) => s.external);
@@ -74,6 +194,10 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
   // half the pixels, so it costs little.
   const [lowPower, setLowPower] = useState(false);
   const close = useCallback(() => {
+    if (IS_MIRROR) {
+      void invoke("viz_close_self").catch(() => {});
+      return;
+    }
     if (standalone) {
       void invoke("viz_window", { mode: "close" }).catch(() => {});
       return;
@@ -103,6 +227,7 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
   const [name, setName] = useState<string | null>(null);
   const [nameVisible, setNameVisible] = useState(false);
   const [controls, setControls] = useState(false);
+  const [displays, setDisplays] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lastMouse = useRef<{ x: number; y: number } | null>(null);
@@ -156,12 +281,16 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
     return () => clearTimeout(t);
   }, [nameVisible, name]);
 
-  // Mouse movement shows the controls; they hide again after 2.5 s of stillness.
+  // Mouse movement shows the controls; they hide again after 2.5 s of stillness, counted
+  // from the last real movement (checked on a timer, so stray events can't keep them up).
+  const lastMove = useRef(0);
   useEffect(() => {
-    if (!controls) return;
-    const t = setTimeout(() => setControls(false), 2500);
-    return () => clearTimeout(t);
-  }, [controls]);
+    if (!controls || displays) return;
+    const t = setInterval(() => {
+      if (performance.now() - lastMove.current > 2500) setControls(false);
+    }, 250);
+    return () => clearInterval(t);
+  }, [controls, displays]);
 
   useEffect(() => {
     if (!open) return;
@@ -208,10 +337,98 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
         };
         const history: string[] = [];
         let hi = -1;
-        const show = (n: string, blend = useSettingsStore.getState().vizBlend) => {
-          viz.loadPreset(presets[n], blend);
-          flashName(n);
+        // Every visualizer window shows the same preset: each change is announced, and the
+        // others follow (mirrors on other screens, the pop-out, the overlay).
+        // Perfect mirroring: the leading window sends each frame's inputs (audio, clock) and
+        // each preset's random seed; the others render exactly those, so every screen draws
+        // the same frames — and followers skip their own audio reads.
+        const rnd = (viz as unknown as { renderer: Clock }).renderer;
+        const clock = (): Clock => ({ time: rnd.time, frameNum: rnd.frameNum, fps: rnd.fps });
+        const setClock = (c: Clock) => {
+          rnd.time = c.time;
+          rnd.frameNum = c.frameNum;
+          rnd.fps = c.fps;
         };
+        let lastRemote = 0;
+        let followUntil = 0;
+        let curSeed = 1;
+        const load = (n: string, blend: number, seed: number) => {
+          curSeed = seed;
+          seedState = seed;
+          withSeed(() => viz.loadPreset(presets[n], blend));
+        };
+        const announce = (n: string, blend: number) =>
+          void emit("viz-preset", {
+            from: LABEL,
+            rank: RANK,
+            name: n,
+            seed: curSeed,
+            blend,
+            ...clock(),
+          } satisfies PresetPayload).catch(() => {});
+        const show = (n: string, blend = useSettingsStore.getState().vizBlend) => {
+          if (performance.now() < followUntil) {
+            // Following another window: ask it to change instead, so all stay identical.
+            void emit("viz-preset-request", n).catch(() => {});
+            return;
+          }
+          load(n, blend, (Math.random() * 2 ** 31) | 0);
+          flashName(n);
+          announce(n, blend);
+        };
+        const unPreset = listen<PresetPayload>("viz-preset", (e) => {
+          const p = e.payload;
+          if (p.from === LABEL || !presets[p.name] || p.rank > RANK) return;
+          lastRemote = Date.now();
+          followUntil = performance.now() + 600;
+          setClock(p);
+          load(p.name, p.blend, p.seed);
+          if (history[hi] !== p.name) {
+            history.splice(hi + 1);
+            history.push(p.name);
+            hi = history.length - 1;
+            flashName(p.name);
+          }
+        });
+        const unRequest = listen<string>("viz-preset-request", (e) => {
+          if (performance.now() >= followUntil && presets[e.payload]) {
+            history.splice(hi + 1);
+            history.push(e.payload);
+            hi = history.length - 1;
+            show(e.payload);
+          }
+        });
+        const unAsk = listen<string>("viz-preset-ask", (e) => {
+          if (e.payload !== LABEL && history[hi] && performance.now() >= followUntil)
+            announce(history[hi], 0);
+        });
+        const unFrame = listen<FramePayload>("viz-frame", (e) => {
+          const p = e.payload;
+          if (p.from === LABEL || p.rank > RANK) return;
+          if (performance.now() >= followUntil) void emit("viz-preset-ask", LABEL).catch(() => {});
+          followUntil = performance.now() + 600;
+          fromB64(p.a.slice(0, 1368), mono);
+          fromB64(p.a.slice(1368, 2736), left);
+          fromB64(p.a.slice(2736), right);
+          setClock(p);
+          seedState = (curSeed + p.frameNum) | 0;
+          withSeed(() =>
+            viz.render({
+              audioLevels: { timeByteArray: mono, timeByteArrayL: left, timeByteArrayR: right },
+              elapsedTime: 1 / Math.max(1, p.fps),
+            }),
+          );
+        });
+        // Only send frames while another window is there to use them.
+        let others = 0;
+        const countOthers = () =>
+          void invoke<{ mirrored: boolean }[]>("viz_monitors")
+            .then((m) => {
+              others = m.filter((x) => x.mirrored).length;
+            })
+            .catch(() => {});
+        countOthers();
+        const unMirrors = listen("viz-mirrors", countOthers);
         const random = () => {
           const names = pool();
           let n = names[Math.floor(Math.random() * names.length)];
@@ -231,11 +448,19 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
         };
         api.current = { next, prev, random, current: () => history[hi] ?? null };
         random();
+        // A new window asks what the others are showing (they answer, and it follows).
+        void emit("viz-preset-ask", LABEL).catch(() => {});
 
         const resetCycle = () => {
           if (cycleTimer) clearInterval(cycleTimer);
           const secs = useSettingsStore.getState().vizCycle;
-          cycleTimer = secs > 0 ? setInterval(next, secs * 1000) : null;
+          // Mirrors follow; one cycles on its own only when nothing else is leading.
+          const tick = () => {
+            if (performance.now() < followUntil) return;
+            if (IS_MIRROR && Date.now() - lastRemote < secs * 1500) return;
+            next();
+          };
+          cycleTimer = secs > 0 ? setInterval(tick, secs * 1000) : null;
         };
         resetCycle();
         const unSettings = useSettingsStore.subscribe((s, p) => {
@@ -257,6 +482,8 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
           // 60 fps cap (ProMotion renders every other frame); 30 in the background.
           if (now - last < (lowPower ? 2 * FRAME_MS : FRAME_MS) - 2) return;
           last = now;
+          // A follower renders from the leader's frames instead (see "viz-frame").
+          if (now < followUntil) return;
           if (!pending) {
             pending = true;
             invoke<ArrayBuffer>("engine_waveform")
@@ -273,14 +500,30 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
                 pending = false;
               });
           }
-          viz.render({
-            audioLevels: { timeByteArray: mono, timeByteArrayL: left, timeByteArrayR: right },
-          });
+          const before = clock();
+          seedState = (curSeed + before.frameNum) | 0;
+          withSeed(() =>
+            viz.render({
+              audioLevels: { timeByteArray: mono, timeByteArrayL: left, timeByteArrayR: right },
+            }),
+          );
+          if (others > (IS_MIRROR ? 1 : 0))
+            void emit("viz-frame", {
+              from: LABEL,
+              rank: RANK,
+              a: toB64(mono) + toB64(left) + toB64(right),
+              ...before,
+            } satisfies FramePayload).catch(() => {});
         };
         raf = requestAnimationFrame(loop);
 
         cleanupRef.current = () => {
           unSettings();
+          void unPreset.then((f) => f());
+          void unAsk.then((f) => f());
+          void unRequest.then((f) => f());
+          void unFrame.then((f) => f());
+          void unMirrors.then((f) => f());
           window.removeEventListener("resize", onResize);
         };
       })
@@ -325,15 +568,16 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
           return true;
         case "p":
         case "P":
-          if (!standalone) detach("popout");
+          if (!standalone && !IS_MIRROR) detach("popout");
           return true;
         case "b":
         case "B":
-          detach("background");
+          if (!IS_MIRROR) detach("background");
           return true;
         case "m":
         case "M":
           // Cycle: in window → full screen → pop-out → background.
+          if (IS_MIRROR) return true;
           if (standalone) detach("background");
           else if (!full) toggleFull();
           else detach("popout");
@@ -392,8 +636,9 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
         // Only real movement: Chromium (Windows' WebView2) fires a synthetic mousemove when
         // the cursor style changes, which kept re-showing the controls as they hid.
         const m = lastMouse.current;
-        if (m && Math.abs(m.x - e.clientX) < 2 && Math.abs(m.y - e.clientY) < 2) return;
-        lastMouse.current = { x: e.clientX, y: e.clientY };
+        if (m && Math.abs(m.x - e.screenX) < 4 && Math.abs(m.y - e.screenY) < 4) return;
+        lastMouse.current = { x: e.screenX, y: e.screenY };
+        lastMove.current = performance.now();
         setControls(true);
       }}
       onDoubleClick={close}
@@ -401,6 +646,14 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
       {/* Keyed by power mode: a restart gets a fresh canvas, because teardown releases the
           old one's WebGL context (reusing it made the background window fail to start). */}
       <canvas key={lowPower ? "low" : "full"} ref={canvasRef} className="mdv-canvas" />
+      {/* It covers the title bar: keep the window draggable by its top edge. */}
+      {!standalone && (
+        <div
+          className="viz-drag"
+          data-tauri-drag-region
+          onDoubleClick={(e) => e.stopPropagation()}
+        />
+      )}
       {error && <div className="mdv-error">Visualizer unavailable: {error}</div>}
       <div className={`mdv-name${nameVisible ? " show" : ""}`}>
         {fav && <span className="mdv-star">★</span>}
@@ -434,6 +687,31 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
         >
           ⛶
         </button>
+        {!IS_MIRROR && (
+          <button
+            className={`mdv-btn${displays ? " on" : ""}`}
+            title="Show on displays"
+            aria-label="Show on displays"
+            onClick={() => setDisplays(!displays)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="17"
+              height="17"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="2.5" y="4" width="13" height="9" rx="1.5" />
+              <path d="M7 16.5h4M9 13v3.5" />
+              <rect x="13.5" y="9" width="8" height="6" rx="1.2" fill="rgba(0,0,0,.6)" />
+              <path d="M16 18h3M17.5 15v3" />
+            </svg>
+          </button>
+        )}
         {!standalone && (
           <button
             className="mdv-btn"
@@ -443,17 +721,20 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
             ⧉
           </button>
         )}
-        <button
-          className="mdv-btn"
-          title="Background: behind all your windows, like a live wallpaper (B)"
-          onClick={() => detach("background")}
-        >
-          ▣
-        </button>
+        {!IS_MIRROR && (
+          <button
+            className="mdv-btn"
+            title="Background: behind all your windows, like a live wallpaper (B)"
+            onClick={() => detach("background")}
+          >
+            ▣
+          </button>
+        )}
         <button className="mdv-btn" title="Close (Esc)" onClick={close}>
           ✕
         </button>
       </div>
+      {displays && controls && <DisplaysMenu onClose={() => setDisplays(false)} />}
     </div>
   );
 }

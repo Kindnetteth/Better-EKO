@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
-import { usePlayerStore } from "../store/usePlayerStore";
+import { setGainPrimer, usePlayerStore } from "../store/usePlayerStore";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { isFileTrack, type Track } from "../types";
 
@@ -156,6 +156,24 @@ async function run() {
   }
 }
 
+/** Measure `t` before it plays (normalization on, never measured). Gives up after 1.5 s
+ * so a slow disk never holds playback back for long. True when the gains changed. */
+async function prime(t: Track): Promise<boolean> {
+  if (usePlayerStore.getState().replayGainMode === "off" || !isLocal(t) || measured.has(t.path))
+    return false;
+  const res = await Promise.race([
+    invoke<(Loudness | null)[]>("loudness_get", { paths: [t.path], analyze: true }).catch(() => [
+      null,
+    ]),
+    new Promise<undefined>((r) => setTimeout(() => r(undefined), 1500)),
+  ]);
+  if (!res) return false;
+  remember(t.path, res[0] ?? null);
+  const s = usePlayerStore.getState();
+  s.setTrackGains(computeGains(s.tracks, useSettingsStore.getState().normalizeTarget));
+  return true;
+}
+
 /** Keep the queue's normalization gains up to date. Returns an unsubscribe function. */
 export function startNormalization(): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -170,7 +188,9 @@ export function startNormalization(): () => void {
     if (s.normalizeTarget !== p.normalizeTarget) schedule();
   });
   schedule();
+  setGainPrimer(prime);
   return () => {
+    setGainPrimer(null);
     u1();
     u2();
     if (timer) clearTimeout(timer);

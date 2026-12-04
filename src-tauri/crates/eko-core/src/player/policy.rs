@@ -150,6 +150,8 @@ enum Detached {
 struct Answer {
     after: String,
     next: Option<String>,
+    /// The gain the decoder was given for `next`; a later measurement makes it stale.
+    rg_db: Option<f64>,
 }
 
 /// The player's state and every rule about what plays.
@@ -176,6 +178,9 @@ pub struct PlayerCore {
     /// The queue played out to its end. The next Play starts again from the top.
     finished: bool,
     rng: u64,
+    /// Shuffle's play order (uids): drawn once, then Next and Previous walk it, so going
+    /// back returns to the song you just heard and every song plays once per pass.
+    order: Vec<String>,
 }
 
 /// How many unopenable items in a row auto-advance skips before it stops. Enough to step
@@ -205,6 +210,7 @@ impl PlayerCore {
             error: None,
             skips: 0,
             rng: seed | 1,
+            order: Vec::new(),
         }
     }
 
@@ -249,6 +255,55 @@ impl PlayerCore {
         (x.wrapping_mul(0x2545_F491_4F6C_DD1D) % n as u64) as usize
     }
 
+    /// A fresh shuffle order over the queue, starting with `first` when given.
+    fn reshuffle(&mut self, first: Option<&str>) {
+        let mut v: Vec<String> = self.queue.entries().iter().map(|e| e.uid.clone()).collect();
+        for i in (1..v.len()).rev() {
+            let j = self.pick(i + 1);
+            v.swap(i, j);
+        }
+        if let Some(f) = first {
+            if let Some(p) = v.iter().position(|u| u == f) {
+                let u = v.remove(p);
+                v.insert(0, u);
+            }
+        }
+        self.order = v;
+    }
+
+    /// Keep the shuffle order in step with the queue: drop what left, and slot what was
+    /// added at random places after the current song (so it's still ahead of you).
+    fn fit_order(&mut self) {
+        if !self.shuffle {
+            return;
+        }
+        let queued: std::collections::HashSet<&str> = self
+            .queue
+            .entries()
+            .iter()
+            .map(|e| e.uid.as_str())
+            .collect();
+        self.order.retain(|u| queued.contains(u.as_str()));
+        let have: std::collections::HashSet<String> = self.order.iter().cloned().collect();
+        let added: Vec<String> = self
+            .queue
+            .entries()
+            .iter()
+            .filter(|e| !have.contains(&e.uid))
+            .map(|e| e.uid.clone())
+            .collect();
+        let cur = self
+            .playing
+            .as_ref()
+            .and_then(|p| self.order.iter().position(|u| *u == p.uid))
+            .map_or(0, |p| p + 1);
+        for u in added {
+            let span = self.order.len() - cur.min(self.order.len());
+            let at = cur.min(self.order.len()) + self.pick(span + 1);
+            self.order.insert(at, u);
+        }
+    }
+
     /// What the rules say follows `from`, as a uid (`None` inside: nothing follows).
     /// The outer `None` means shuffle makes it a draw.
     fn expected_after(&self, from: &str) -> Option<Option<String>> {
@@ -260,6 +315,16 @@ impl PlayerCore {
             if let Some(i) = idx {
                 return Some(Some(self.queue.entries()[i].uid.clone()));
             }
+        }
+        if self.shuffle && !self.order.is_empty() {
+            let o = &self.order;
+            let next = match o.iter().position(|u| u == from) {
+                Some(p) if p + 1 < o.len() => Some(o[p + 1].clone()),
+                Some(_) if self.repeat == Repeat::All => o.first().cloned(),
+                Some(_) => None,
+                None => o.first().cloned(),
+            };
+            return Some(next);
         }
         if self.shuffle {
             return None;
@@ -313,10 +378,12 @@ impl PlayerCore {
     }
 
     pub fn next_after(&mut self, after: &str) -> Option<QueueItem> {
+        self.fit_order();
         let next = self.successor(after);
         self.answer = Some(Answer {
             after: after.to_string(),
             next: next.as_ref().map(|i| i.uid.clone()),
+            rg_db: next.as_ref().and_then(|i| self.rg_engine_db(i)),
         });
         next
     }
@@ -330,6 +397,13 @@ impl PlayerCore {
         if !view.exists || answer.after != view.uid {
             // Not about the playing item. The decoder asks again when it gets there.
             return false;
+        }
+        // Its loudness was measured (or normalization changed) after the decoder was
+        // told: a repeat of this song would otherwise play once at the old gain.
+        if let Some(i) = answer.next.as_deref().and_then(|u| self.index_of(u)) {
+            if self.rg_engine_db(&self.queue.entries()[i]) != answer.rg_db {
+                return true;
+            }
         }
         match self.expected_after(&answer.after) {
             Some(expected) => expected != answer.next,
@@ -489,6 +563,13 @@ impl PlayerCore {
 
     /// Carry out a request.
     pub fn command(&mut self, cmd: Command, view: &SessionView, now_ms: u64) -> Vec<Effect> {
+        let fx = self.command_inner(cmd, view, now_ms);
+        self.fit_order();
+        fx
+    }
+
+    fn command_inner(&mut self, cmd: Command, view: &SessionView, now_ms: u64) -> Vec<Effect> {
+        self.fit_order();
         match cmd {
             Command::Sync(items) => self.sync(items, view),
             Command::Restore {
@@ -510,7 +591,13 @@ impl PlayerCore {
                 self.error = None;
                 fx
             }
-            Command::Play { uid } => self.start_uid(&uid),
+            Command::Play { uid } => {
+                // Picking a song while shuffling starts a new shuffle from it.
+                if self.shuffle {
+                    self.reshuffle(Some(&uid));
+                }
+                self.start_uid(&uid)
+            }
             Command::Next => {
                 // A press is not the sleep timer's business.
                 self.stop_after_current = false;
@@ -535,6 +622,22 @@ impl PlayerCore {
                             pos_ms: 0,
                         },
                     ];
+                }
+                if self.shuffle {
+                    // Back through the shuffle order: the song you heard before this one.
+                    let cur = self
+                        .playing
+                        .as_ref()
+                        .map(|p| p.uid.clone())
+                        .unwrap_or_default();
+                    let back = match self.order.iter().position(|u| *u == cur) {
+                        Some(p) if p > 0 => Some(self.order[p - 1].clone()),
+                        _ => Some(cur),
+                    };
+                    return match back.and_then(|u| self.index_of(&u)) {
+                        Some(i) => self.start(i, 0),
+                        None => Vec::new(),
+                    };
                 }
                 match self.queue.position() {
                     Some(c) => self.start(c.saturating_sub(1), 0),
@@ -597,6 +700,11 @@ impl PlayerCore {
             }
             Command::SetModes { repeat, shuffle } => {
                 self.repeat = repeat;
+                if shuffle && !self.shuffle {
+                    self.shuffle = true;
+                    let cur = self.playing.as_ref().map(|p| p.uid.clone());
+                    self.reshuffle(cur.as_deref());
+                }
                 self.shuffle = shuffle;
                 self.rearm_if_stale(view)
             }
@@ -607,9 +715,11 @@ impl PlayerCore {
                     .as_ref()
                     .map(|p| replaygain_decision(&p.rg, mode))
                     .unwrap_or_default();
-                vec![Effect::SetGain {
+                let mut fx = vec![Effect::SetGain {
                     db: self.rg.engine_db,
-                }]
+                }];
+                fx.extend(self.rearm_if_stale(view));
+                fx
             }
             Command::SetScrobble(on) => {
                 self.scrobble = on;
@@ -942,8 +1052,8 @@ mod tests {
     }
 
     #[test]
-    fn shuffle_never_plays_the_same_item_twice_in_a_row_and_reaches_every_other() {
-        let mut c = core_playing(&["a", "b", "c", "d"], "c");
+    fn shuffle_walks_one_order_and_previous_goes_back() {
+        let mut c = core_playing(&["a", "b", "c", "d", "e"], "c");
         c.command(
             Command::SetModes {
                 repeat: Repeat::Off,
@@ -952,13 +1062,28 @@ mod tests {
             &playing("c", 0),
             0,
         );
-        let mut seen = std::collections::BTreeSet::new();
-        for _ in 0..200 {
-            let next = c.next_after("c").unwrap().uid;
-            assert_ne!(next, "c");
-            seen.insert(next);
+        // Asking twice gives the same answer (no redraw), and a pass plays every song once.
+        assert_eq!(
+            c.next_after("c").unwrap().uid,
+            c.next_after("c").unwrap().uid
+        );
+        let mut seen = vec!["c".to_string()];
+        let mut cur = "c".to_string();
+        while let Some(n) = c.next_after(&cur) {
+            assert!(!seen.contains(&n.uid));
+            seen.push(n.uid.clone());
+            cur = n.uid;
         }
-        assert_eq!(seen.len(), 3);
+        assert_eq!(seen.len(), 5);
+        // Next, then Previous, returns to the same song.
+        let next = c.next_after("c").unwrap().uid;
+        let fx = c.command(Command::Next, &playing("c", 1_000), 0);
+        assert_eq!(started(&fx).map(|(u, _)| u.to_string()), Some(next.clone()));
+        let back = c.command(Command::Prev, &playing(&next, 1_000), 0);
+        assert_eq!(
+            started(&back).map(|(u, _)| u.to_string()),
+            Some("c".to_string())
+        );
     }
 
     #[test]
@@ -1085,6 +1210,28 @@ mod tests {
         let fx = c.command(Command::Sync(items(&["a", "c", "b"])), &playing("a", 0), 0);
         assert_eq!(fx, vec![Effect::Rearm]);
         assert_eq!(c.next_after("a").unwrap().uid, "c");
+    }
+
+    #[test]
+    fn a_gain_measured_after_the_next_was_queued_rearms_the_decoder() {
+        // Repeat-one: the decoder asks for the repeat before the song's loudness is known.
+        let mut c = core_playing(&["a"], "a");
+        c.command(Command::SetReplayGain(RgMode::Track), &playing("a", 0), 0);
+        c.command(
+            Command::SetModes {
+                repeat: Repeat::One,
+                shuffle: false,
+            },
+            &playing("a", 0),
+            0,
+        );
+        c.next_after("a");
+        let mut measured = items(&["a"]);
+        measured[0].rg.track_gain = Some(-8.0);
+        let fx = c.command(Command::Sync(measured), &playing("a", 1_000), 0);
+        assert_eq!(fx, vec![Effect::Rearm]);
+        let next = c.next_after("a").unwrap();
+        assert_eq!(c.rg_engine_db(&next), Some(-8.0));
     }
 
     #[test]

@@ -9,6 +9,7 @@ import { DEFAULT_FX, fxAudible, type FxModuleKey, type FxSettings } from "./type
 import {
   FX_MODULES,
   SLOWED_DEFAULT,
+  SPEED_MAX,
   SPEED_MIN,
   fmtDb,
   fmtSpeed,
@@ -153,6 +154,8 @@ export function SoundEditor() {
     }
     return out;
   })();
+  const songKey = useSound((s) => s.songKey);
+  const forSong = useSound((s) => (s.songKey ? !!s.perSong[s.songKey] : false));
   const moreMenu: MenuItem[] = [
     { label: "Save", disabled: !edited || !!active.builtIn, onSelect: () => st().save() },
     {
@@ -167,6 +170,11 @@ export function SoundEditor() {
     { label: "Duplicate", onSelect: () => st().apply(st().duplicate(activeId)) },
     { label: "Revert Changes", disabled: !edited, onSelect: () => st().revert() },
     { separator: true },
+    {
+      label: forSong ? "✓ Use This Sound for This Song" : "Use This Sound for This Song",
+      disabled: !songKey,
+      onSelect: () => st().setForSong(!forSong),
+    },
     {
       label: "Export Song with This Sound…",
       disabled: !hasTrack,
@@ -205,7 +213,7 @@ export function SoundEditor() {
       />
     );
   };
-  const slowed = fx.speed < 0.9999;
+  const slowed = Math.abs(fx.speed - 1) > 1e-4;
 
   return (
     <section className="snd" id="sound">
@@ -269,8 +277,8 @@ export function SoundEditor() {
 
       <div className="snd-grid">
         <Card
-          title="Slowed"
-          blurb="Slower and lower, together"
+          title="Speed"
+          blurb="Slower and lower, or faster and higher"
           on={slowed}
           onToggle={(v) => st().setFx((f) => ({ ...f, speed: v ? SLOWED_DEFAULT : 1 }))}
         >
@@ -278,11 +286,11 @@ export function SoundEditor() {
             label="Speed"
             value={fx.speed}
             min={SPEED_MIN}
-            max={1}
+            max={SPEED_MAX}
             fmt={fmtSpeed}
             def={SLOWED_DEFAULT}
             disabled={!slowed}
-            onChange={(v) => st().setFx((f) => ({ ...f, speed: v > 0.995 ? 1 : v }))}
+            onChange={(v) => st().setFx((f) => ({ ...f, speed: Math.abs(v - 1) < 0.005 ? 1 : v }))}
           />
         </Card>
 

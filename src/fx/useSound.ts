@@ -53,6 +53,14 @@ interface SoundState {
   rename: (id: string, name: string) => void;
   remove: (id: string) => void;
   revert: () => void;
+  /** Profiles remembered for single songs (song key → profile id). */
+  perSong: Record<string, string>;
+  /** The profile for every song without its own. */
+  baseId: string;
+  /** Key of the playing song (its file path or id), or null. */
+  songKey: string | null;
+  /** Remember the active profile for the playing song (on), or forget it (off). */
+  setForSong: (on: boolean) => void;
 }
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -108,6 +116,37 @@ function setEq(eq: PeqParams) {
   p.setPeq(clone(eq));
 }
 
+const SONG_KEY = "eko.soundPerSong";
+function loadPerSong(): { perSong: Record<string, string>; baseId?: string } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SONG_KEY) ?? "null");
+    return {
+      perSong: raw?.perSong && typeof raw.perSong === "object" ? raw.perSong : {},
+      baseId: typeof raw?.baseId === "string" ? raw.baseId : undefined,
+    };
+  } catch {
+    return { perSong: {} };
+  }
+}
+function storePerSong() {
+  const { perSong, baseId } = useSound.getState();
+  try {
+    localStorage.setItem(SONG_KEY, JSON.stringify({ perSong, baseId }));
+  } catch {
+    /* ignore */
+  }
+}
+function savePerSong(perSong: Record<string, string>) {
+  useSound.setState({ perSong });
+  storePerSong();
+}
+function saveBase(baseId: string) {
+  useSound.setState({ baseId });
+  storePerSong();
+}
+/** True while a song change is applying a profile (not a choice for every song). */
+let songFollow = false;
+
 export const useSound = create<SoundState>((set, get) => {
   const persist = () => {
     const { custom, activeId, fx, eq } = get();
@@ -142,6 +181,11 @@ export const useSound = create<SoundState>((set, get) => {
     apply: (id) => {
       const p = find(id);
       if (!p) return;
+      // A song with its own profile keeps whatever you pick for it; otherwise the pick
+      // becomes the profile for every song.
+      const { songKey, perSong } = get();
+      if (songKey && perSong[songKey]) savePerSong({ ...perSong, [songKey]: id });
+      else if (!songFollow) saveBase(id);
       set({ activeId: id, fx: clone(p.fx), eq: clone(p.eq) });
       setEq(p.eq);
       pushFx(p.fx, true);
@@ -151,6 +195,18 @@ export const useSound = create<SoundState>((set, get) => {
       const list = get().profiles();
       const i = list.findIndex((p) => p.id === get().activeId);
       get().apply(list[(i + dir + list.length) % list.length].id);
+    },
+    perSong: loadPerSong().perSong,
+    baseId: loadPerSong().baseId ?? ORIGINAL_ID,
+    songKey: null,
+    setForSong: (on) => {
+      const { songKey, perSong, activeId, baseId } = get();
+      if (!songKey) return;
+      const next = { ...perSong };
+      if (on) next[songKey] = activeId;
+      else delete next[songKey];
+      savePerSong(next);
+      if (!on && activeId !== baseId) get().apply(baseId);
     },
     setFx: (patch) => {
       const fx = patch(clone(get().fx));
@@ -288,7 +344,30 @@ export function startSound(): () => void {
     const lufs = m?.lufs != null ? m.lufs + (st.rgAppliedDb ?? 0) : null;
     void invoke("engine_set_fx_loudness", { lufs }).catch(() => {});
   };
+  // Per-song profiles: a song with its own profile switches to it; leaving it goes back
+  // to the profile every other song uses.
+  const followSong = () => {
+    const st = usePlayerStore.getState();
+    const t = st.currentIndex != null ? st.tracks[st.currentIndex] : undefined;
+    const key = t ? t.path || t.id : null;
+    const s = useSound.getState();
+    if (key === s.songKey) return;
+    const prevOwn = s.songKey ? s.perSong[s.songKey] : undefined;
+    useSound.setState({ songKey: key });
+    const own = key ? s.perSong[key] : undefined;
+    const want = own ?? (prevOwn ? s.baseId : null);
+    if (want && want !== s.activeId && s.profiles().some((p) => p.id === want)) {
+      songFollow = true;
+      try {
+        s.apply(want);
+      } finally {
+        songFollow = false;
+      }
+    }
+  };
+  followSong();
   const unTrack = usePlayerStore.subscribe((st, prev) => {
+    if (st.currentIndex !== prev.currentIndex || st.tracks !== prev.tracks) followSong();
     if (st.currentIndex !== prev.currentIndex || st.rgAppliedDb !== prev.rgAppliedDb)
       void updateLoudness();
   });

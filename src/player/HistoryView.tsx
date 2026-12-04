@@ -90,7 +90,9 @@ export function HistoryView() {
 
   const play = (e: HistoryEntry) => {
     if (unavailableReason(e)) return;
-    void usePlayerStore.getState().playNow([e.track]);
+    // A song from History stands alone: the queue becomes just that song (an album,
+    // playlist or the Tracks list queue the rest of their list instead).
+    usePlayerStore.getState().setQueue([e.track], true);
   };
 
   if (entries.length === 0)

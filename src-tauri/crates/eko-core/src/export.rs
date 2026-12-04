@@ -244,6 +244,12 @@ pub fn render(
     }
     // Drop the silent end of the tail and ease the last few milliseconds out.
     out.truncate(last_loud * CH);
+    // The limiter's look-ahead delays everything a little: start the file on time.
+    if use_fx {
+        let lat = chain.latency().min(out.len() / CH);
+        out.drain(..lat * CH);
+    }
+    let last_loud = out.len() / CH;
     let fade = ((END_FADE_SECS * fs) as usize).min(last_loud.saturating_sub(n_in.min(last_loud)));
     let len = out.len() / CH;
     for i in 0..fade {

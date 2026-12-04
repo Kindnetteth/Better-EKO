@@ -90,10 +90,36 @@ export const FX_MODULES: FxModule[] = [
     ],
   },
   {
+    key: "vinyl",
+    title: "Vinyl",
+    blurb: "Crackle, surface hiss and platter wow",
+    controls: [
+      { key: "crackle", label: "Crackle", min: 0, max: 1, fmt: pct },
+      { key: "noise", label: "Surface noise", min: 0, max: 1, fmt: pct },
+      { key: "wow", label: "Wow", min: 0, max: 1, more: true, fmt: pct },
+    ],
+  },
+  {
     key: "width",
     title: "Stereo width",
     blurb: "Narrower or wider (bass stays centred)",
     controls: [{ key: "width", label: "Width", min: 0, max: 2, fmt: pct }],
+  },
+  {
+    key: "pan",
+    title: "8D",
+    blurb: "The sound circles your head (best on headphones)",
+    controls: [
+      {
+        key: "rate",
+        label: "Speed",
+        min: 0.02,
+        max: 1,
+        log: true,
+        fmt: (v) => `${(1 / v).toFixed(1)} s / orbit`,
+      },
+      { key: "depth", label: "Depth", min: 0, max: 1, fmt: pct },
+    ],
   },
   {
     key: "delay",
@@ -128,12 +154,14 @@ export const FX_MODULES: FxModule[] = [
   },
 ];
 
-/** Slowed: semitones the pitch drops at a speed. */
+/** Speed: semitones the pitch drops at a speed. */
 export const semitones = (speed: number) => 12 * Math.log2(speed);
 export const SPEED_MIN = 0.7;
+export const SPEED_MAX = 1.5;
 export const SLOWED_DEFAULT = 0.85;
 
-export const fmtSpeed = (v: number) => `${Math.round(v * 100)}% · ${semitones(v).toFixed(1)} st`;
+export const fmtSpeed = (v: number) =>
+  `${Math.round(v * 100)}% · ${v > 1 ? "+" : ""}${semitones(v).toFixed(1)} st`;
 export const fmtDb = dB;
 
 /** A module's settings object, read generically. */

@@ -49,13 +49,16 @@ export function StereoMeter() {
     let ph = phosphor.current;
     const pw = Math.max(1, Math.round(scopeW));
     const phh = Math.max(1, Math.round(scopeH));
-    if (!ph || ph.width !== pw || ph.height !== phh) {
+    // At the screen's pixel density (a 1× layer stretched on a Retina screen looked soft).
+    const dpr = ctx.getTransform().a || 1;
+    if (!ph || ph.width !== Math.round(pw * dpr) || ph.height !== Math.round(phh * dpr)) {
       ph = document.createElement("canvas");
-      ph.width = pw;
-      ph.height = phh;
+      ph.width = Math.round(pw * dpr);
+      ph.height = Math.round(phh * dpr);
       phosphor.current = ph;
     }
     const p = ph.getContext("2d")!;
+    p.setTransform(dpr, 0, 0, dpr, 0, 0);
     p.globalCompositeOperation = "destination-out";
     p.fillStyle = `rgba(0,0,0,${Math.min(1, dt * 6)})`;
     p.fillRect(0, 0, pw, phh);
@@ -85,7 +88,7 @@ export function StereoMeter() {
           y = R - (m / Math.SQRT2) * R;
         }
         p.fillStyle = `rgba(${rgb},0.55)`;
-        p.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
+        p.fillRect(x - 0.6, y - 0.6, 1.2, 1.2);
       };
       if (pts) {
         for (let i = 0; i + 5 < pts.length; i += 6) {

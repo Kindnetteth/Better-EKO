@@ -59,7 +59,7 @@ fn render(chain: &mut Chain, settings: &mut dyn FnMut(usize) -> FxSettings, n: u
 fn toggling_any_effect_never_clicks() {
     // A clean 220 Hz sine steps at most ~0.0125 per sample; a click would be far larger.
     let natural = 2.0 * std::f32::consts::PI * 220.0 / RATE as f32 * 0.4;
-    let variants: [fn(&mut FxSettings); 6] = [
+    let variants: [fn(&mut FxSettings); 7] = [
         |s| {
             s.filter.enabled = true;
             s.filter.low_cut = 800.0;
@@ -82,6 +82,7 @@ fn toggling_any_effect_never_clicks() {
             s.reverb.enabled = true;
             s.reverb.mix = 1.0;
         },
+        |s| s.pan.enabled = true,
     ];
     for (k, v) in variants.iter().enumerate() {
         let mut chain = Chain::prepare(RATE, 2);
@@ -271,7 +272,8 @@ fn pre_delay_shifts_the_onset() {
                 let mut f = [x, x];
                 run(&mut chain, &s, &mut f);
                 // The dry impulse is fully mixed out (mix = 1): anything here is the reverb.
-                i > 0 && f[0].abs() > 1e-6
+                // (Everything is 2 ms late: the limiter's look-ahead.)
+                i > (0.002 * RATE as f32) as usize && f[0].abs() > 1e-6
             })
             .unwrap()
     };
@@ -340,7 +342,7 @@ fn keep_loudness_holds_the_level_without_pushing_into_the_limiter() {
     };
     let (input, off) = measure(false);
     let (_, on) = measure(true);
-    // It makes up lost level (up to +3 dB)…
+    // It makes up lost level…
     assert!(on > off + 2.0, "off {off} LUFS, on {on} LUFS");
     // …but never ends up louder than the original.
     assert!(on < input + 0.5, "in {input} LUFS, out {on} LUFS");
@@ -357,5 +359,139 @@ fn the_limiter_holds_peaks_at_minus_one_dbfs() {
         let mut f = [x, x];
         run(&mut chain, &s, &mut f);
         assert!(f[0].abs() <= 0.8915, "{}", f[0]);
+    }
+}
+
+#[test]
+fn a_profile_with_eq_headroom_plays_as_loud_as_the_original() {
+    // The engine's EQ sits between `pre` and `post`; a profile's preamp takes 8 dB off
+    // (a +8 dB bass lift's headroom). Keep loudness must hand all of it back, cleanly.
+    let mut s = FxSettings::default();
+    s.width.enabled = true;
+    s.width.width = 0.9;
+    let mut chain = Chain::prepare(RATE, 2);
+    let mut st = 11u32;
+    let mut lin = crate::meters::OfflineLoudness::new(RATE, 2);
+    let mut lout = crate::meters::OfflineLoudness::new(RATE, 2);
+    let mut peak = 0.0f32;
+    for i in 0..RATE as usize * 14 {
+        let x = noise(&mut st, 0.25);
+        let mut f = [x, x];
+        chain.pre(&mut f, &s);
+        f.iter_mut().for_each(|v| *v *= db(-8.0));
+        chain.post(&mut f, &s);
+        if i > RATE as usize * 8 {
+            lin.push(&[x, x]);
+            lout.push(&f);
+            peak = peak.max(f[0].abs());
+        }
+    }
+    let (i, o) = (lin.finish().lufs.unwrap(), lout.finish().lufs.unwrap());
+    assert!((o - i).abs() < 1.0, "in {i} LUFS, out {o} LUFS");
+    assert!(peak <= 0.8915, "peak {peak}");
+}
+
+#[test]
+fn eight_d_carries_the_sound_all_the_way_round() {
+    {
+        // Noise through one full orbit (4 s): the louder ear swaps sides, both ways, by a lot,
+        // and nothing blows up.
+        let mut s = FxSettings::default();
+        s.keep_loudness = false;
+        s.pan = PanFx {
+            enabled: true,
+            rate: 0.25,
+            depth: 1.0,
+        };
+        let mut chain = Chain::prepare(RATE, 2);
+        let mut st = 3u32;
+        let win = RATE as usize / 20;
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        for w in 0..80 {
+            let (mut l, mut r) = (1e-12f32, 1e-12f32);
+            for _ in 0..win {
+                let x = noise(&mut st, 0.3);
+                let mut f = [x, x];
+                run(&mut chain, &s, &mut f);
+                assert!(f[0].is_finite() && f[1].is_finite() && f[0].abs() < 2.0);
+                l += f[0] * f[0];
+                r += f[1] * f[1];
+            }
+            if w >= 2 {
+                let db = 10.0 * (r / l).log10();
+                lo = lo.min(db);
+                hi = hi.max(db);
+            }
+        }
+        assert!(hi > 6.0 && lo < -6.0, "R/L swing {lo}..{hi} dB");
+    }
+}
+
+#[test]
+fn vinyl_crackles_over_silence_and_stays_under_the_ceiling() {
+    let mut s = FxSettings::default();
+    s.keep_loudness = false;
+    s.vinyl = VinylFx {
+        enabled: true,
+        crackle: 1.0,
+        noise: 1.0,
+        wow: 1.0,
+    };
+    let mut chain = Chain::prepare(RATE, 2);
+    let (mut peak, mut energy) = (0f32, 0f32);
+    for i in 0..RATE as usize * 3 {
+        let x = if i < RATE as usize {
+            0.0
+        } else {
+            sine(i, 220.0, 0.95, RATE)
+        };
+        let mut f = [x, x];
+        run(&mut chain, &s, &mut f);
+        assert!(f[0].is_finite() && f[1].is_finite());
+        peak = peak.max(f[0].abs()).max(f[1].abs());
+        if i < RATE as usize {
+            energy += f[0] * f[0];
+        }
+    }
+    assert!(
+        energy > 1e-4,
+        "the surface is heard over silence ({energy})"
+    );
+    assert!(peak <= 0.892, "peak {peak}");
+}
+
+#[test]
+fn eight_d_sounds_clearly_different_in_front_and_behind() {
+    // Highs (first difference of noise) in front vs behind, both ears together.
+    {
+        let need = 6.0f32;
+        let mut s = FxSettings::default();
+        s.keep_loudness = false;
+        s.pan = PanFx {
+            enabled: true,
+            rate: 0.25,
+            depth: 1.0,
+        };
+        let mut chain = Chain::prepare(RATE, 2);
+        let mut st = 11u32;
+        let (mut front, mut back) = (1e-12f32, 1e-12f32);
+        let mut prev = [0f32; 2];
+        for i in 0..RATE as usize * 8 {
+            let x = noise(&mut st, 0.3);
+            let mut f = [x, x];
+            run(&mut chain, &s, &mut f);
+            let hf = (f[0] - prev[0]).powi(2) + (f[1] - prev[1]).powi(2);
+            prev = f;
+            let az = (i as f32 / RATE as f32 * 0.25 * 360.0) % 360.0;
+            if i > RATE as usize * 4 {
+                if !(15.0..345.0).contains(&az) {
+                    front += hf;
+                } else if (165.0..195.0).contains(&az) {
+                    back += hf;
+                }
+            }
+        }
+        let db = 10.0 * (front / back).log10();
+        assert!(db > need, "front {db} dB brighter than behind");
     }
 }

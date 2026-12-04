@@ -657,6 +657,15 @@ fn parse_open_args(args: impl IntoIterator<Item = String>) -> (Vec<String>, bool
 /// it on close rather than destroying it; if it was destroyed anyway, rebuild it from the
 /// config so the app is never left playing with no window.
 fn show_main_window(app: &tauri::AppHandle) {
+    // In compact mode the mini player stands in for the main window: bring it forward
+    // instead, or both would be on screen.
+    if let Some(mini) = app.get_webview_window("mini") {
+        if mini.is_visible().unwrap_or(false) {
+            let _ = mini.unminimize();
+            let _ = mini.set_focus();
+            return;
+        }
+    }
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
         let _ = win.show();
@@ -952,6 +961,9 @@ pub fn run() {
             import::import_read,
             viz::viz_window,
             viz::viz_window_mode,
+            viz::viz_monitors,
+            viz::viz_mirror,
+            viz::viz_close_self,
             viz::viz_fullscreen,
             commands::engine::engine_set_eq,
             commands::engine::engine_set_eq_mode,
