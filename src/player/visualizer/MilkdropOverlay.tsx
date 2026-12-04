@@ -5,7 +5,20 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useVisualizerStore, type VizExternal } from "./useVisualizerStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { HIGHLIGHTS } from "./highlights";
+import { N, loadLib } from "./lib";
 import { setDisplayMode, type DisplayMode, type VizMonitor } from "./displays";
+import {
+  NO_FX,
+  beat,
+  detectBeat,
+  drawMirror,
+  frameFx,
+  hookPreset,
+  setFx,
+  startVjSync,
+  vj,
+  type FrameFx,
+} from "./vj";
 
 /**
  * Full-screen MilkDrop visualizer (Butterchurn, MIT) — Visualizer ▸ On, or V.
@@ -23,50 +36,7 @@ import { setDisplayMode, type DisplayMode, type VizMonitor } from "./displays";
  * or as the background.
  */
 
-type Butterchurn = {
-  createVisualizer: (
-    ctx: BaseAudioContext,
-    canvas: HTMLCanvasElement,
-    opts: { width: number; height: number; pixelRatio?: number; textureRatio?: number },
-  ) => {
-    loadPreset: (preset: object, blendTime: number) => void;
-    setRendererSize: (w: number, h: number) => void;
-    render: (opts: {
-      audioLevels: {
-        timeByteArray: Uint8Array;
-        timeByteArrayL: Uint8Array;
-        timeByteArrayR: Uint8Array;
-      };
-      elapsedTime?: number;
-    }) => void;
-  };
-};
-
-type PresetMap = Record<string, object>;
-const N = 1024;
 const FRAME_MS = 1000 / 60;
-
-/** Load Butterchurn + the preset packs once, on first open. */
-let libPromise: Promise<{ bc: Butterchurn; presets: PresetMap }> | null = null;
-function loadLib() {
-  libPromise ??= (async () => {
-    const unwrap = <T,>(m: unknown): T => ((m as { default?: T }).default ?? (m as T)) as T;
-    const [bcMod, base, extra, extra2, md1] = await Promise.all([
-      import("butterchurn"),
-      import("butterchurn-presets"),
-      import("butterchurn-presets/lib/butterchurnPresetsExtra.min.js"),
-      import("butterchurn-presets/lib/butterchurnPresetsExtra2.min.js"),
-      import("butterchurn-presets/lib/butterchurnPresetsMD1.min.js"),
-    ]);
-    const presets: PresetMap = {};
-    for (const pack of [base, extra, extra2, md1]) {
-      const p = unwrap<{ getPresets: () => PresetMap }>(pack);
-      Object.assign(presets, p.getPresets());
-    }
-    return { bc: unwrap<Butterchurn>(bcMod), presets };
-  })();
-  return libPromise;
-}
 
 /**
  * `standalone`: rendered as the whole of the visualizer's own window (pop-out / background,
@@ -120,7 +90,8 @@ interface Clock {
   frameNum: number;
   fps: number;
 }
-type FramePayload = Clock & { from: string; rank: number; a: string };
+/** One frame from the leading window: its audio, clock and the VJ board's effects. */
+type FramePayload = Clock & { from: string; rank: number; a: string; fx: FrameFx };
 /** "What are you showing?" — with what the asker shows, so a leader already in step
  *  doesn't restart for nothing. */
 type AskPayload = { from: string; name: string | null; seed: number };
@@ -251,6 +222,12 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
   const [displays, setDisplays] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // VJ board effects: the mirrored copy, and the white flash over the picture.
+  const mirrorRef = useRef<HTMLCanvasElement>(null);
+  const flashRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const blackRef = useRef<HTMLDivElement>(null);
+  useEffect(() => startVjSync(), []);
   const lastMouse = useRef<{ x: number; y: number } | null>(null);
   const api = useRef<{
     next: () => void;
@@ -273,8 +250,19 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
     const un = listen<string>("menu-action", (e) => {
       if (e.payload.startsWith("visualizer:")) useVisualizerStore.getState().toggleAny();
     });
+    // The pop-out asks to come back into the player.
+    const unIn = listen("viz-popin", () => {
+      const v = useVisualizerStore.getState();
+      void invoke("viz_window", { mode: "close" })
+        .catch(() => {})
+        .finally(() => {
+          v.setExternal("closed");
+          if (!useVisualizerStore.getState().open) v.toggle();
+        });
+    });
     return () => {
       void un.then((f) => f());
+      void unIn.then((f) => f());
     };
   }, [standalone]);
   // A display in background mode renders at low power.
@@ -393,6 +381,43 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
           curSeed = seed;
           seedState = seed;
           withSeed(() => viz.loadPreset(presets[n], blend));
+          hookPreset(rnd);
+        };
+        // Every window keeps the same clock: Butterchurn would measure its own frame rate
+        // (and from it the audio levels' smoothing and the preset's time), which differs a
+        // little per window and adds up. The leader measures it; the others take its value.
+        (rnd as unknown as { calcTimeAndFPS: () => void }).calcTimeAndFPS = function (this: {
+          time: number;
+          fps: number;
+          blending: boolean;
+          blendStartTime: number;
+          blendDuration: number;
+          blendProgress: number;
+        }) {
+          this.time += 1 / this.fps;
+          if (this.blending) {
+            this.blendProgress = (this.time - this.blendStartTime) / this.blendDuration;
+            if (this.blendProgress > 1) this.blending = false;
+          }
+        };
+        /** Show one frame's VJ effects (`fx`), drawn or not (frozen). */
+        let lastFilter = "";
+        let lastTransform = "";
+        let lastMirror = 0;
+        const showFx = (f: FrameFx, rendered: boolean) => {
+          const m = mirrorRef.current;
+          if (m && f.m !== lastMirror) {
+            lastMirror = f.m;
+            m.style.display = f.m ? "block" : "none";
+          }
+          if (rendered && f.m && m) drawMirror(canvas, m, f.m);
+          const st = stageRef.current;
+          if (st) {
+            if (f.f !== lastFilter) st.style.filter = lastFilter = f.f;
+            if (f.k !== lastTransform) st.style.transform = lastTransform = f.k;
+          }
+          if (flashRef.current) flashRef.current.style.opacity = f.l.toFixed(3);
+          if (blackRef.current) blackRef.current.style.opacity = f.b.toFixed(3);
         };
         const announce = (n: string, blend: number) =>
           void emit("viz-preset", {
@@ -486,13 +511,18 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
           fromB64(p.a.slice(1368, 2736), left);
           fromB64(p.a.slice(2736), right);
           setClock(p);
-          seedState = (curSeed + p.frameNum) | 0;
-          withSeed(() =>
-            viz.render({
-              audioLevels: { timeByteArray: mono, timeByteArrayL: left, timeByteArrayR: right },
-              elapsedTime: 1 / Math.max(1, p.fps),
-            }),
-          );
+          // Exactly the leader's effects for this frame.
+          const f = p.fx ?? NO_FX;
+          setFx(f);
+          if (!f.fr) {
+            seedState = (curSeed + p.frameNum) | 0;
+            withSeed(() =>
+              viz.render({
+                audioLevels: { timeByteArray: mono, timeByteArrayL: left, timeByteArrayR: right },
+              }),
+            );
+          }
+          showFx(f, !f.fr);
         });
         // Only send frames while another window is there to use them.
         let others = 0;
@@ -545,7 +575,7 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
           const secs = useSettingsStore.getState().vizCycle;
           // Mirrors follow; one cycles on its own only when nothing else is leading.
           const tick = () => {
-            if (performance.now() < followUntil) return;
+            if (performance.now() < followUntil || vj.hold) return;
             if (IS_MIRROR && Date.now() - lastRemote < secs * 1500) return;
             next();
           };
@@ -566,6 +596,8 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
         window.addEventListener("resize", onResize);
 
         let last = 0;
+        let lastAt = 0;
+        let fps = 60;
         let wasFollowing = false;
         const loop = (now: number) => {
           raf = requestAnimationFrame(loop);
@@ -599,18 +631,36 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
                 pending = false;
               });
           }
+          // This window's frame rate, smoothed (Butterchurn's own measure is replaced, see
+          // calcTimeAndFPS): the followers use the same value.
+          if (lastAt)
+            fps = Math.min(144, Math.max(15, fps * 0.93 + (0.07 * 1000) / (now - lastAt)));
+          lastAt = now;
+          rnd.fps = fps;
           const before = clock();
-          seedState = (curSeed + before.frameNum) | 0;
-          withSeed(() =>
-            viz.render({
-              audioLevels: { timeByteArray: mono, timeByteArrayL: left, timeByteArrayR: right },
-            }),
-          );
+          const f = frameFx();
+          setFx(f);
+          // Frozen: the picture holds (the followers hold too, from these same frames).
+          if (!f.fr) {
+            seedState = (curSeed + before.frameNum) | 0;
+            withSeed(() =>
+              viz.render({
+                audioLevels: { timeByteArray: mono, timeByteArrayL: left, timeByteArrayR: right },
+              }),
+            );
+            // Speed: the preset's clock runs faster or slower than real time.
+            if (vj.speed !== 1) rnd.time += (vj.speed - 1) / Math.max(1, rnd.fps);
+            const lv = (rnd as unknown as { audioLevels?: { bass: number } }).audioLevels;
+            if (lv && detectBeat(lv.bass))
+              void emit("vj-beat", { bpm: Math.round(beat.bpm), n: beat.count }).catch(() => {});
+          }
+          showFx(f, !f.fr);
           if (others > (IS_MIRROR ? 1 : 0))
             void emit("viz-frame", {
               from: LABEL,
               rank: RANK,
               a: toB64(mono) + toB64(left) + toB64(right),
+              fx: f,
               ...before,
             } satisfies FramePayload).catch(() => {});
         };
@@ -669,7 +719,10 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
           return true;
         case "p":
         case "P":
-          if (!standalone && !IS_MIRROR) detach("popout");
+          // Out of the player, or (in the pop-out) back into it.
+          if (IS_MIRROR) return true;
+          if (standalone) void emit("viz-popin").catch(() => {});
+          else detach("popout");
           return true;
         case "m":
         case "M":
@@ -695,6 +748,10 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
             s.set("vizHidden", [...new Set([...s.vizHidden, cur])]);
             a?.next();
           }
+          return true;
+        case "j":
+        case "J":
+          void invoke("vj_window").catch(() => {});
           return true;
         case "n":
         case "N":
@@ -726,11 +783,18 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
   // follow it), so a command happens once.
   useEffect(() => {
     if (!open) return;
+    // The VJ board asks what's showing.
+    const unName = listen("viz-name-ask", () => {
+      const a = api.current;
+      const n = a?.leading() ? a.current() : null;
+      if (n) void emit("viz-name", n).catch(() => {});
+    });
     const un = listen<string>("viz-command", (e) => {
       if (api.current?.leading()) act(e.payload);
     });
     return () => {
       void un.then((f) => f());
+      void unName.then((f) => f());
     };
   }, [open, act]);
 
@@ -753,7 +817,14 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
     >
       {/* Keyed by power mode: a restart gets a fresh canvas, because teardown releases the
           old one's WebGL context (reusing it made the background window fail to start). */}
-      <canvas key={lowPower ? "low" : "full"} ref={canvasRef} className="mdv-canvas" />
+      <div ref={stageRef} className="mdv-stage">
+        <canvas key={lowPower ? "low" : "full"} ref={canvasRef} className="mdv-canvas" />
+        <canvas ref={mirrorRef} className="mdv-canvas mdv-mirror" />
+      </div>
+      <div ref={blackRef} className="mdv-black" />
+      {/* Above the colour filter (stays white with Invert on) and above Blackout (flash
+          and strobe out of the dark). */}
+      <div ref={flashRef} className="mdv-flash" />
       {/* It covers the title bar: keep the window draggable by its top edge. */}
       {!standalone && (
         <div
@@ -788,6 +859,13 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
           ⊘
         </button>
         <span className="mdv-sep" />
+        <button
+          className="mdv-btn mdv-btn--text"
+          title="VJ Board: live faders, pads and MIDI (J)"
+          onClick={() => press("j")}
+        >
+          VJ
+        </button>
         {!IS_MIRROR && (
           <button
             className={`mdv-btn${full ? " on" : ""}`}
@@ -822,13 +900,13 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
             </svg>
           </button>
         )}
-        {!standalone && (
+        {!IS_MIRROR && (
           <button
             className="mdv-btn"
-            title="Pop out into its own window (P)"
-            onClick={() => detach("popout")}
+            title={standalone ? "Back into the player (P)" : "Pop out into its own window (P)"}
+            onClick={() => press("p")}
           >
-            ⧉
+            {standalone ? "⇲" : "⧉"}
           </button>
         )}
         <button className="mdv-btn" title="Close (Esc)" onClick={close}>

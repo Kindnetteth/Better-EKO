@@ -284,6 +284,7 @@ function VisualizerTab() {
     ["S", "Favourite the current preset"],
     ["X", "Hide the current preset for good"],
     ["N", "Show / hide the preset name"],
+    ["J", "VJ Board: live faders, pads and MIDI"],
     ["F", "Full screen"],
     ["P", "Pop out into its own window"],
     ["M", "Cycle: window → full screen → pop-out"],

@@ -50,6 +50,8 @@ tauri-plugin-updater = "2.10.1"
 tauri-plugin-process = "2.3.1"
 # Keychain integration — always compiled (multi-server credential storage is a free feature).
 keyring = "3"
+# VJ board: MIDI controllers (CoreMIDI / WinMM), knobs and pads mapped to the visualizer.
+midir = "0.10"
 
 # The Pro-only examples (gen_keypair / mint_license / verify_license) moved to
 # crates/eko-core with the licensing code — see crates/eko-core/Cargo.toml.

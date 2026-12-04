@@ -8,6 +8,8 @@ The project is pre-1.0 — the API and feature set are still settling.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-04
+
 ### Added
 - **Visualizer, per display:** the Displays menu sets each screen to Off, **Full screen** or
   **Background** (behind all your windows, like a live wallpaper — the opposite of always on
@@ -15,6 +17,24 @@ The project is pre-1.0 — the API and feature set are still settling.
 - **Visualizer tools without opening it:** right-click the ✦ button in the top bar for
   next / previous / random preset, favourite, hide, pop out, displays, how often presets
   change, crossfade, quality, highlights and favourites.
+- **VJ Board** (right-click ✦ → VJ Board…, or J / the VJ button in the visualizer): play the
+  visualizer live. Faders in three groups — **Feel** (react, speed, trails, wave),
+  **Motion** (zoom, spin, warp), **Light** (strobe speed 2–20 flashes a second, strobe
+  amount, hue, colour, brightness) — glide the picture rather than step it. Sixteen pads: a real **Strobe**, **Beat Flash** and **Kick** (the picture punches on every beat), **Flash**
+  (snaps on, short tail when let go), **Blackout**, **Invert**, **Mirror** (left/right,
+  top/bottom, four ways), **Rainbow**, **Freeze**, hold-to-play **Tunnel**, **Twist** and
+  **Shake** (they work on every preset), **Hold Preset** and previous / random / next. A
+  beat light and a steady BPM show what the visualizer hears. Every screen draws exactly
+  the same frames, effects included.
+- **Preset browser on the VJ Board** (Presets ▸): pick a preset and it plays in a preview
+  with the music, without touching the screens; **Take** (or Enter, or double-click) sends
+  it live. Search, Highlights / Favourites / All, and star favourites right there.
+- **MIDI controllers on the VJ Board:** every connected controller is picked up; hit
+  MIDI Learn, click a fader or pad, then move a knob or hit a pad to map it. Knobs drive
+  faders, pads and buttons fire pads. Pads also have keyboard keys (1–4, Q–R, A–F, Z–V;
+  Space flashes, 0 resets).
+- **Pop the visualizer back in:** the pop-out window has a button (and P) to put it back in
+  the player; the ✦ right-click menu offers "Pop Back In" too.
 - **Highlights:** the visualizer now rotates through 62 hand-picked standout presets — the
   most reactive and detailed (Flexi, Martin, Geiss, Rovastar, Eo.S., Zylot …). Turn off
   "Highlights only" for all of them. Plus 28 classic MilkDrop 1 presets.

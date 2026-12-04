@@ -4,6 +4,7 @@ mod commands;
 mod import;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod media;
+mod midi;
 mod player;
 mod stream;
 mod viz;
@@ -737,6 +738,7 @@ pub fn run() {
     builder = builder.manage(commands::loudness::LoudnessCache::default());
     builder = builder.manage(viz::VizWindow::default());
     builder = builder.manage(viz::VizMirrors::default());
+    builder = builder.manage(midi::Midi::default());
 
     // Windows/Linux: opening files while EKO runs starts a second process with the paths
     // as arguments. Forward them to the running instance (and focus it) instead — the
@@ -961,6 +963,8 @@ pub fn run() {
             import::import_sources,
             import::import_read,
             viz::viz_window,
+            midi::midi_scan,
+            midi::vj_window,
             viz::viz_window_mode,
             viz::viz_monitors,
             viz::viz_mirror,

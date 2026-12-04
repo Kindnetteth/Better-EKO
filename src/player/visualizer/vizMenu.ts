@@ -36,9 +36,13 @@ export async function vizMenu(): Promise<MenuItem[]> {
       },
     },
     {
-      label: "Pop Out",
-      disabled: v.external === "popout",
+      label: "VJ Board…",
+      onSelect: () => void invoke("vj_window").catch(() => {}),
+    },
+    {
+      label: v.external === "popout" ? "Pop Back In" : "Pop Out",
       onSelect: () => {
+        if (v.external === "popout") return void emit("viz-popin").catch(() => {});
         useVisualizerStore.getState().close();
         void invoke("viz_window", { mode: "popout" }).catch(() => {});
       },

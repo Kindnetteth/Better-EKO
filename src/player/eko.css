@@ -1192,6 +1192,7 @@ button.np-art:hover {
   position: fixed;
   inset: 0;
   z-index: 300;
+  overflow: hidden;
   background: #000;
   cursor: none;
 }
@@ -1202,6 +1203,31 @@ button.np-art:hover {
   display: block;
   width: 100%;
   height: 100%;
+}
+/* VJ board effects (vj.ts): colour filter on the stage, mirror copy, flash, blackout. */
+.mdv-stage {
+  position: absolute;
+  inset: 0;
+  will-change: transform, filter;
+}
+.mdv-mirror {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+.mdv-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+.mdv-black {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
 }
 .mdv-name {
   position: absolute;
@@ -1262,6 +1288,12 @@ button.np-art:hover {
   color: rgba(255, 255, 255, 0.85);
   font: 600 16px/1 var(--font);
   cursor: pointer;
+}
+.mdv-btn--text {
+  width: auto;
+  padding: 0 10px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
 }
 .mdv-btn svg {
   display: block;

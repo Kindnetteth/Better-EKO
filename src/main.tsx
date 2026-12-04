@@ -4,6 +4,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import App from "./App";
 import { MiniWindow } from "./player/MiniWindow";
 import { VizWindow } from "./player/visualizer/VizWindow";
+import { VjBoard } from "./player/visualizer/VjBoard";
+import { startVjSync } from "./player/visualizer/vj";
 import { installRoundRectPolyfill } from "./lib/roundRectPolyfill";
 import { isMac } from "./lib/platform";
 import { syncSettingsAcrossWindows } from "./store/useSettingsStore";
@@ -38,9 +40,19 @@ syncSettingsAcrossWindows();
 
 const label = getCurrentWindow().label;
 const isMini = label === "mini";
+// The VJ board's live values: the main window holds them and maps MIDI (see vj.ts).
+if (label === "main") startVjSync();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    {isMini ? <MiniWindow /> : label.startsWith("visualizer") ? <VizWindow /> : <App />}
+    {isMini ? (
+      <MiniWindow />
+    ) : label.startsWith("visualizer") ? (
+      <VizWindow />
+    ) : label === "vj" ? (
+      <VjBoard />
+    ) : (
+      <App />
+    )}
   </React.StrictMode>,
 );

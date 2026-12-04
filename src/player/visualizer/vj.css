@@ -1,0 +1,517 @@
+/* The VJ board window (VjBoard.tsx): a dark control surface — faders left, pads right. */
+.vj {
+  position: fixed;
+  inset: 0;
+  --vj-accent: #7c5cff;
+  --vj-hot: #ff4d8d;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  color: #e9e9f0;
+  font:
+    500 12px/1.3 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  background: radial-gradient(120% 80% at 30% 0%, #181a24 0%, #0d0e12 70%);
+}
+.vj-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 12px 0 84px; /* macOS traffic lights */
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  flex-shrink: 0;
+}
+html[data-platform="win"] .vj-top {
+  padding-left: 14px;
+}
+.vj-title {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-size: 11px;
+  color: #fff;
+}
+.vj-preset {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.5);
+}
+.vj-beat {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.75);
+  min-width: 78px;
+}
+.vj-led {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+}
+.vj-led.hit {
+  animation: vj-led 0.22s ease-out;
+}
+@keyframes vj-led {
+  from {
+    background: var(--vj-hot);
+    box-shadow: 0 0 12px var(--vj-hot);
+  }
+}
+.vj-ports {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.6);
+  max-width: 200px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.vj-ports i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  flex-shrink: 0;
+}
+.vj-ports i.on {
+  background: #3ddc84;
+  box-shadow: 0 0 6px #3ddc84;
+}
+.vj-btn {
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.vj-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.vj-btn.on {
+  background: var(--vj-hot);
+  border-color: var(--vj-hot);
+  color: #fff;
+}
+.vj-hint {
+  padding: 7px 14px;
+  background: rgba(255, 77, 141, 0.12);
+  color: #ffc2d8;
+  border-bottom: 1px solid rgba(255, 77, 141, 0.25);
+}
+.vj-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.vj-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  gap: 14px;
+  padding: 14px;
+}
+
+/* Faders */
+.vj-faders {
+  flex: 1.3;
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+.vj-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 8px 6px 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+.vj-group:nth-child(1) {
+  flex: 4;
+}
+.vj-group:nth-child(2) {
+  flex: 3;
+}
+.vj-group:nth-child(3) {
+  flex: 5;
+}
+.vj-group h3 {
+  margin: 0 0 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.38);
+  text-align: center;
+}
+.vj-group__row {
+  flex: 1;
+  display: flex;
+  gap: 2px;
+  min-height: 0;
+}
+.vj-fader {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+  border-radius: 8px;
+  padding: 4px 0;
+}
+.vj-fader__val {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.75);
+  white-space: nowrap;
+}
+.vj-fader__track {
+  position: relative;
+  flex: 1;
+  width: 30px;
+  border-radius: 6px;
+  background: linear-gradient(#000, #111);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.8),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+  cursor: ns-resize;
+  touch-action: none;
+}
+/* Easier to grab than the slot itself. */
+.vj-fader__track::before {
+  content: "";
+  position: absolute;
+  inset: -6px -10px;
+}
+.vj-fader__def {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.25);
+}
+.vj-fader__fill {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  border-radius: 3px;
+  background: linear-gradient(var(--vj-hot), var(--vj-accent));
+  box-shadow: 0 0 10px rgba(124, 92, 255, 0.6);
+}
+.vj-fader__cap {
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  height: 14px;
+  margin-bottom: -7px;
+  border-radius: 4px;
+  background: linear-gradient(#f4f4f8, #b9bac4);
+  box-shadow:
+    0 2px 5px rgba(0, 0, 0, 0.6),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+}
+.vj-fader__cap::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 6px;
+  height: 2px;
+  background: #333;
+}
+.vj-fader__label {
+  font-size: 10px;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Pads */
+.vj-pads {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-auto-rows: 1fr;
+  gap: 8px;
+  min-width: 0;
+}
+.vj-pad {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: linear-gradient(#22242e, #17181f);
+  color: rgba(255, 255, 255, 0.85);
+  font: 600 12px/1.2 inherit;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+  transition:
+    background 0.06s,
+    box-shadow 0.06s,
+    transform 0.05s;
+}
+.vj-pad:active {
+  transform: translateY(1px) scale(0.98);
+}
+.vj-pad.pulse {
+  animation: vj-pad-beat 0.25s ease-out;
+}
+@keyframes vj-pad-beat {
+  from {
+    filter: brightness(1.8);
+    box-shadow: 0 0 30px rgba(255, 77, 141, 0.9);
+  }
+}
+.vj-pad--fire {
+  background: linear-gradient(#1c1e27, #121319);
+}
+.vj-pad.on {
+  background: linear-gradient(var(--vj-hot), var(--vj-accent));
+  color: #fff;
+  border-color: transparent;
+  box-shadow:
+    0 0 18px rgba(255, 77, 141, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.vj-pad__key {
+  font-size: 10px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.35);
+}
+.vj-pad.on .vj-pad__key {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* MIDI learn */
+.vj-midi {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(61, 220, 132, 0.18);
+  color: #8ff0bb;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.vj-fader .vj-midi {
+  position: static;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-learn="on"] {
+  outline: 1px dashed rgba(255, 77, 141, 0.6);
+  outline-offset: -1px;
+  cursor: pointer;
+}
+[data-learn="picked"] {
+  outline: 2px solid var(--vj-hot);
+  outline-offset: -2px;
+  animation: vj-pulse 0.9s ease-in-out infinite;
+}
+@keyframes vj-pulse {
+  50% {
+    outline-color: rgba(255, 77, 141, 0.25);
+  }
+}
+
+.vj-btn.on-soft {
+  background: rgba(124, 92, 255, 0.25);
+  border-color: rgba(124, 92, 255, 0.6);
+}
+.vj-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Preset browser (PresetBrowser.tsx) */
+.vj-browser {
+  width: 340px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 14px 14px 0;
+  min-height: 0;
+}
+.vj-preview {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #000;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.vj-preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.vj-preview__tag {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  background: #f5a623;
+  color: #111;
+}
+.vj-preview__name {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 6px;
+  font-size: 11px;
+  color: #fff;
+  text-shadow: 0 1px 3px #000;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vj-browser__actions {
+  display: flex;
+  gap: 6px;
+}
+.vj-take {
+  flex: 1;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(var(--vj-hot), var(--vj-accent));
+  color: #fff;
+  font: 700 12px/1 inherit;
+  font-family: inherit;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.vj-take:disabled {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.45);
+  cursor: default;
+}
+.vj-search {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.35);
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.vj-search:focus {
+  border-color: var(--vj-accent);
+}
+.vj-seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.vj-seg button {
+  flex: 1;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  font: inherit;
+  cursor: pointer;
+}
+.vj-seg button.on {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.vj-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  outline: none;
+}
+.vj-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 4px 0 10px;
+  cursor: pointer;
+  color: rgba(255, 255, 255, 0.78);
+}
+.vj-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.vj-row.cue {
+  background: rgba(245, 166, 35, 0.18);
+  color: #fff;
+}
+.vj-row.live .vj-row__name {
+  color: #ff8fb8;
+}
+.vj-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.vj-row__live {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--vj-hot);
+  color: #fff;
+}
+.vj-row__fav {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.3);
+  font-size: 13px;
+  cursor: pointer;
+  width: 22px;
+}
+.vj-row__fav.on {
+  color: #f5c542;
+}
+.vj-empty {
+  padding: 14px;
+  color: rgba(255, 255, 255, 0.4);
+  text-align: center;
+}

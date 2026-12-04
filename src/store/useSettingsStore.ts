@@ -47,6 +47,11 @@ const oneOf =
 const isBool = (v: unknown) => typeof v === "boolean";
 const isNum = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 const isStrings = (v: unknown) => Array.isArray(v) && v.every((s) => typeof s === "string");
+const isStringMap = (v: unknown) =>
+  !!v &&
+  typeof v === "object" &&
+  !Array.isArray(v) &&
+  Object.values(v as object).every((s) => typeof s === "string");
 
 const SCHEMA = {
   npSimple: { def: false, ok: isBool } as Spec<boolean>,
@@ -81,6 +86,8 @@ const SCHEMA = {
   vizFavorites: { def: [], ok: isStrings } as Spec<string[]>,
   vizHidden: { def: [], ok: isStrings } as Spec<string[]>,
   vizShowName: { def: true, ok: isBool } as Spec<boolean>,
+  /** VJ board MIDI mappings: "cc:<ch>:<num>" | "note:<ch>:<num>" → control id (vj.ts). */
+  vjMidi: { def: {}, ok: isStringMap } as Spec<Record<string, string>>,
 };
 
 type Persisted = { [K in keyof typeof SCHEMA]: (typeof SCHEMA)[K]["def"] };
