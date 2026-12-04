@@ -1,11 +1,14 @@
-//! The visualizer's own window: **pop-out** (a normal, resizable window, e.g. for a second
-//! screen) or **background** (borderless, covering the screen, kept behind every other
-//! window and ignoring the mouse, so it sits on the desktop like a live wallpaper).
+//! The visualizer's own windows:
+//! - the **pop-out** (`visualizer`): a normal, resizable window. Every change is announced
+//!   to all windows as a `viz-window` event ("popout" | "closed").
+//! - one window **per display** (`visualizer-m<i>`, the Displays menu), each in its own
+//!   mode: **full** (full screen on that display) or **background** (borderless, exactly
+//!   covering the display, kept behind every other window and ignoring the mouse — a live
+//!   wallpaper; the opposite of always-on-top). Changes are announced as `viz-mirrors`.
 //!
-//! Both use the same `visualizer` webview, which renders only the visualizer (see
-//! `src/main.tsx`). Every change is announced to all windows as a `viz-window` event
-//! ("popout" | "background" | "closed") so the main window's controls stay in sync.
+//! All render only the visualizer (see `src/main.tsx`) and stay frame-identical.
 
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
@@ -46,7 +49,7 @@ fn window(app: &AppHandle) -> Result<tauri::WebviewWindow, String> {
     Ok(w)
 }
 
-/// Open the visualizer window as "popout" or "background", or "close" it.
+/// Open the pop-out visualizer window ("popout"), or "close" it.
 ///
 /// Async on purpose: building a webview from a synchronous command deadlocks on Windows
 /// (WebView2 needs the main thread the command would be blocking).
@@ -61,47 +64,13 @@ pub async fn viz_window(app: AppHandle, mode: String) -> Result<(), String> {
     }
     let w = window(&app)?;
     let e = |r: tauri::Result<()>| r.map_err(|e| e.to_string());
-    if mode == "background" {
-        // The screen the main window is on.
-        let monitor = app
-            .get_webview_window("main")
-            .and_then(|m| m.current_monitor().ok().flatten())
-            .or_else(|| w.primary_monitor().ok().flatten());
-        // Each step is best-effort: a platform that lacks one (e.g. no taskbar) still gets
-        // the rest, rather than an error and no background at all.
-        let _ = w.set_fullscreen(false);
-        let _ = w.set_decorations(false);
-        let _ = w.set_resizable(false);
-        if let Some(m) = monitor {
-            let _ = w.set_position(*m.position());
-            let _ = w.set_size(*m.size());
-        }
-        let _ = w.set_always_on_top(false);
-        let _ = w.set_always_on_bottom(true);
-        let _ = w.set_ignore_cursor_events(true);
-        let _ = w.set_skip_taskbar(true);
-        let _ = w.set_visible_on_all_workspaces(true);
-        e(w.show())?;
-    } else {
-        let was_background = *app.state::<VizWindow>().0.lock().unwrap() == "background";
-        let _ = w.set_ignore_cursor_events(false);
-        let _ = w.set_always_on_bottom(false);
-        let _ = w.set_visible_on_all_workspaces(false);
-        let _ = w.set_skip_taskbar(false);
-        let _ = w.set_decorations(true);
-        let _ = w.set_resizable(true);
-        if was_background {
-            let _ = w.set_size(tauri::LogicalSize::new(960.0, 540.0));
-            let _ = w.center();
-        }
-        e(w.show())?;
-        e(w.set_focus())?;
-    }
+    e(w.show())?;
+    e(w.set_focus())?;
     announce(&app, &mode);
     Ok(())
 }
 
-/// The visualizer window's current mode ("popout" | "background" | "closed").
+/// The pop-out window's current state ("popout" | "closed").
 #[tauri::command]
 pub fn viz_window_mode(app: AppHandle) -> String {
     let m = app.state::<VizWindow>().0.lock().unwrap().clone();
@@ -120,6 +89,10 @@ pub fn viz_fullscreen(window: tauri::WebviewWindow, on: Option<bool>) -> Result<
     Ok(next)
 }
 
+/// Each display's visualizer mode ("full" | "background"); absent = off.
+#[derive(Default)]
+pub struct VizMirrors(Mutex<HashMap<usize, String>>);
+
 /// One screen, for the visualizer's Displays menu.
 #[derive(serde::Serialize)]
 pub struct VizMonitor {
@@ -128,6 +101,15 @@ pub struct VizMonitor {
     width: u32,
     height: u32,
     mirrored: bool,
+    /// "off" | "full" | "background".
+    mode: String,
+}
+
+/// A display and the mode wanted on it.
+#[derive(serde::Deserialize)]
+pub struct MirrorSpec {
+    index: usize,
+    mode: String,
 }
 
 const MIRROR: &str = "visualizer-m";
@@ -136,7 +118,7 @@ fn mirror_index(label: &str) -> Option<usize> {
     label.strip_prefix(MIRROR)?.parse().ok()
 }
 
-/// Every screen, and whether the visualizer is mirrored to it.
+/// Every screen, and the visualizer's mode on it.
 #[tauri::command]
 pub fn viz_monitors(app: AppHandle) -> Vec<VizMonitor> {
     let on: Vec<usize> = app
@@ -144,57 +126,117 @@ pub fn viz_monitors(app: AppHandle) -> Vec<VizMonitor> {
         .keys()
         .filter_map(|l| mirror_index(l))
         .collect();
+    let modes = app.state::<VizMirrors>().0.lock().unwrap().clone();
     app.available_monitors()
         .unwrap_or_default()
         .iter()
         .enumerate()
-        .map(|(i, m)| VizMonitor {
-            index: i,
-            name: m
-                .name()
-                .cloned()
-                .unwrap_or_else(|| format!("Display {}", i + 1)),
-            width: m.size().width,
-            height: m.size().height,
-            mirrored: on.contains(&i),
+        .map(|(i, m)| {
+            let mirrored = on.contains(&i);
+            VizMonitor {
+                index: i,
+                name: m
+                    .name()
+                    .cloned()
+                    .unwrap_or_else(|| format!("Display {}", i + 1)),
+                width: m.size().width,
+                height: m.size().height,
+                mirrored,
+                mode: if mirrored {
+                    modes.get(&i).cloned().unwrap_or_else(|| "full".into())
+                } else {
+                    "off".into()
+                },
+            }
         })
         .collect()
 }
 
-/// Show the visualizer full screen on exactly these screens (indices from `viz_monitors`),
-/// each its own window following the same preset. Async: see [`viz_window`].
+/// Put a display's window into `mode`. Background covers the display exactly: no shadow
+/// or frame (on Windows an undecorated window otherwise keeps a resize border and shadow
+/// that leave the left / top edge uncovered), physical pixels, set again after showing
+/// (moving onto a display with another scale factor rescales the first size).
+fn apply_mode(w: &tauri::WebviewWindow, m: &tauri::Monitor, mode: &str) {
+    let place = || {
+        let _ = w.set_position(*m.position());
+        let _ = w.set_size(*m.size());
+    };
+    if mode == "background" {
+        let _ = w.set_fullscreen(false);
+        let _ = w.set_always_on_top(false);
+        let _ = w.set_decorations(false);
+        let _ = w.set_shadow(false);
+        let _ = w.set_resizable(false);
+        place();
+        let _ = w.set_always_on_bottom(true);
+        let _ = w.set_ignore_cursor_events(true);
+        let _ = w.set_skip_taskbar(true);
+        let _ = w.set_visible_on_all_workspaces(true);
+        let _ = w.show();
+        place();
+    } else {
+        let _ = w.set_ignore_cursor_events(false);
+        let _ = w.set_always_on_bottom(false);
+        let _ = w.set_visible_on_all_workspaces(false);
+        let _ = w.set_skip_taskbar(false);
+        let _ = w.set_shadow(false);
+        place();
+        let _ = w.show();
+        let _ = w.set_fullscreen(true);
+    }
+}
+
+/// Show the visualizer on exactly these displays (indices from `viz_monitors`), each in
+/// its own mode and window, all following the same preset. Async: see [`viz_window`].
 #[tauri::command]
-pub async fn viz_mirror(app: AppHandle, monitors: Vec<usize>) -> Result<(), String> {
+pub async fn viz_mirror(app: AppHandle, monitors: Vec<MirrorSpec>) -> Result<(), String> {
     let all = app.available_monitors().map_err(|e| e.to_string())?;
+    let want: HashMap<usize, String> = monitors
+        .into_iter()
+        .filter(|s| s.index < all.len())
+        .map(|s| {
+            let mode = if s.mode == "background" {
+                "background"
+            } else {
+                "full"
+            };
+            (s.index, mode.to_string())
+        })
+        .collect();
     for (label, w) in app.webview_windows() {
-        if mirror_index(&label).is_some_and(|i| !monitors.contains(&i)) {
+        if mirror_index(&label).is_some_and(|i| !want.contains_key(&i)) {
             let _ = w.destroy();
         }
     }
-    for i in monitors {
-        let Some(m) = all.get(i) else { continue };
+    let before = app.state::<VizMirrors>().0.lock().unwrap().clone();
+    for (&i, mode) in &want {
+        let m = &all[i];
         let label = format!("{MIRROR}{i}");
-        if app.get_webview_window(&label).is_some() {
+        if let Some(w) = app.get_webview_window(&label) {
+            if before.get(&i) != Some(mode) {
+                apply_mode(&w, m, mode);
+            }
             continue;
         }
         let w = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
             .title("EKO Visualizer")
             .decorations(false)
+            .shadow(false)
+            .resizable(false)
             .theme(Some(tauri::Theme::Dark))
             .visible(false)
             .build()
             .map_err(|e| e.to_string())?;
-        let _ = w.set_position(*m.position());
-        let _ = w.set_size(*m.size());
-        let _ = w.show();
-        let _ = w.set_fullscreen(true);
+        apply_mode(&w, m, mode);
         let handle = app.clone();
         w.on_window_event(move |e| {
             if matches!(e, tauri::WindowEvent::Destroyed) {
+                handle.state::<VizMirrors>().0.lock().unwrap().remove(&i);
                 let _ = handle.emit("viz-mirrors", ());
             }
         });
     }
+    *app.state::<VizMirrors>().0.lock().unwrap() = want;
     let _ = app.emit("viz-mirrors", ());
     Ok(())
 }

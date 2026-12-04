@@ -156,6 +156,7 @@ export function SoundEditor() {
   })();
   const songKey = useSound((s) => s.songKey);
   const forSong = useSound((s) => (s.songKey ? !!s.perSong[s.songKey] : false));
+  const songEdited = useSound((s) => s.songEdited());
   const moreMenu: MenuItem[] = [
     { label: "Save", disabled: !edited || !!active.builtIn, onSelect: () => st().save() },
     {
@@ -170,11 +171,25 @@ export function SoundEditor() {
     { label: "Duplicate", onSelect: () => st().apply(st().duplicate(activeId)) },
     { label: "Revert Changes", disabled: !edited, onSelect: () => st().revert() },
     { separator: true },
-    {
-      label: forSong ? "✓ Use This Sound for This Song" : "Use This Sound for This Song",
-      disabled: !songKey,
-      onSelect: () => st().setForSong(!forSong),
-    },
+    forSong
+      ? {
+          label: "Save Changes to This Song's Sound",
+          disabled: !songEdited,
+          onSelect: () => st().setForSong(true),
+        }
+      : {
+          label: "Save This Sound for This Song",
+          disabled: !songKey,
+          onSelect: () => st().setForSong(true),
+        },
+    ...(forSong
+      ? [
+          {
+            label: "Stop Using This Song's Own Sound",
+            onSelect: () => st().setForSong(false),
+          },
+        ]
+      : []),
     {
       label: "Export Song with This Sound…",
       disabled: !hasTrack,

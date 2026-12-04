@@ -53,14 +53,25 @@ interface SoundState {
   rename: (id: string, name: string) => void;
   remove: (id: string) => void;
   revert: () => void;
-  /** Profiles remembered for single songs (song key → profile id). */
-  perSong: Record<string, string>;
+  /** Sounds saved for single songs (song key → a snapshot of the sound). */
+  perSong: Record<string, SongSound>;
   /** The profile for every song without its own. */
   baseId: string;
   /** Key of the playing song (its file path or id), or null. */
   songKey: string | null;
-  /** Remember the active profile for the playing song (on), or forget it (off). */
+  /** Save the sound playing now (profile and any edits) for the playing song (on), or
+   *  forget the song's own sound (off). Saving again replaces it. */
   setForSong: (on: boolean) => void;
+  /** The playing song has its own sound and the live sound differs from it. */
+  songEdited: () => boolean;
+}
+
+/** A song's own sound: a snapshot, so later profile edits or picks don't change it. */
+export interface SongSound {
+  /** The profile it started from (shown as its name). */
+  from: string;
+  fx: FxSettings;
+  eq: PeqParams;
 }
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -117,7 +128,7 @@ function setEq(eq: PeqParams) {
 }
 
 const SONG_KEY = "eko.soundPerSong";
-function loadPerSong(): { perSong: Record<string, string>; baseId?: string } {
+function loadPerSong(): { perSong: Record<string, SongSound | string>; baseId?: string } {
   try {
     const raw = JSON.parse(localStorage.getItem(SONG_KEY) ?? "null");
     return {
@@ -136,7 +147,7 @@ function storePerSong() {
     /* ignore */
   }
 }
-function savePerSong(perSong: Record<string, string>) {
+function savePerSong(perSong: Record<string, SongSound>) {
   useSound.setState({ perSong });
   storePerSong();
 }
@@ -181,11 +192,10 @@ export const useSound = create<SoundState>((set, get) => {
     apply: (id) => {
       const p = find(id);
       if (!p) return;
-      // A song with its own profile keeps whatever you pick for it; otherwise the pick
-      // becomes the profile for every song.
+      // A pick becomes the profile for every song — except while a song with its own sound
+      // plays: then it's only tried out, and the song's saved sound stays as it was.
       const { songKey, perSong } = get();
-      if (songKey && perSong[songKey]) savePerSong({ ...perSong, [songKey]: id });
-      else if (!songFollow) saveBase(id);
+      if (!songFollow && !(songKey && perSong[songKey])) saveBase(id);
       set({ activeId: id, fx: clone(p.fx), eq: clone(p.eq) });
       setEq(p.eq);
       pushFx(p.fx, true);
@@ -196,17 +206,23 @@ export const useSound = create<SoundState>((set, get) => {
       const i = list.findIndex((p) => p.id === get().activeId);
       get().apply(list[(i + dir + list.length) % list.length].id);
     },
-    perSong: loadPerSong().perSong,
+    // Older versions stored a profile id; startSound turns those into snapshots.
+    perSong: loadPerSong().perSong as Record<string, SongSound>,
     baseId: loadPerSong().baseId ?? ORIGINAL_ID,
     songKey: null,
     setForSong: (on) => {
-      const { songKey, perSong, activeId, baseId } = get();
+      const { songKey, perSong, activeId, baseId, fx, eq } = get();
       if (!songKey) return;
       const next = { ...perSong };
-      if (on) next[songKey] = activeId;
+      if (on) next[songKey] = { from: activeId, fx: clone(fx), eq: clone(eq) };
       else delete next[songKey];
       savePerSong(next);
-      if (!on && activeId !== baseId) get().apply(baseId);
+      if (!on) get().apply(baseId);
+    },
+    songEdited: () => {
+      const { songKey, perSong, fx, eq } = get();
+      const own = songKey ? perSong[songKey] : undefined;
+      return !!own && (!same(fx, own.fx) || !same(eq, own.eq));
     },
     setFx: (patch) => {
       const fx = patch(clone(get().fx));
@@ -297,6 +313,22 @@ export function startSound(): () => void {
       });
     }
   }
+  // Songs saved by older versions point at a profile: keep that profile's sound as theirs.
+  {
+    const st = useSound.getState();
+    const raw = st.perSong as Record<string, SongSound | string>;
+    if (Object.values(raw).some((v) => typeof v === "string")) {
+      const out: Record<string, SongSound> = {};
+      for (const [k, v] of Object.entries(raw)) {
+        if (typeof v !== "string") out[k] = v;
+        else {
+          const p = st.profiles().find((x) => x.id === v);
+          if (p) out[k] = { from: p.id, fx: clone(p.fx), eq: clone(p.eq) };
+        }
+      }
+      savePerSong(out);
+    }
+  }
   const s = useSound.getState();
   const renamed = RENAMED_PROFILES[s.activeId];
   if (!renamed && !s.profiles().some((p) => p.id === s.activeId))
@@ -355,8 +387,16 @@ export function startSound(): () => void {
     const prevOwn = s.songKey ? s.perSong[s.songKey] : undefined;
     useSound.setState({ songKey: key });
     const own = key ? s.perSong[key] : undefined;
-    const want = own ?? (prevOwn ? s.baseId : null);
-    if (want && want !== s.activeId && s.profiles().some((p) => p.id === want)) {
+    if (own) {
+      // The song's saved sound, exactly as it was saved.
+      const from = s.profiles().some((p) => p.id === own.from) ? own.from : ORIGINAL_ID;
+      useSound.setState({ activeId: from, fx: clone(own.fx), eq: clone(own.eq) });
+      setEq(own.eq);
+      pushFx(own.fx, true);
+      return;
+    }
+    const want = prevOwn ? s.baseId : null;
+    if (want && s.profiles().some((p) => p.id === want)) {
       songFollow = true;
       try {
         s.apply(want);

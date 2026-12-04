@@ -6,6 +6,7 @@ import { MiniWindow } from "./player/MiniWindow";
 import { VizWindow } from "./player/visualizer/VizWindow";
 import { installRoundRectPolyfill } from "./lib/roundRectPolyfill";
 import { isMac } from "./lib/platform";
+import { syncSettingsAcrossWindows } from "./store/useSettingsStore";
 // Populate the theme + component-variant registries before first render (variants are the Pro
 // themes' rendering plumbing; the user-facing customization picker is tracked separately — issue #1).
 import "./skin/registerThemes";
@@ -32,6 +33,8 @@ document.addEventListener("contextmenu", (e) => {
         )));
   if (!editable) e.preventDefault();
 });
+
+syncSettingsAcrossWindows();
 
 const label = getCurrentWindow().label;
 const isMini = label === "mini";

@@ -286,8 +286,9 @@ function VisualizerTab() {
     ["N", "Show / hide the preset name"],
     ["F", "Full screen"],
     ["P", "Pop out into its own window"],
-    ["B", "Background: behind all your windows, like a live wallpaper"],
-    ["M", "Cycle: window → full screen → pop-out → background"],
+    ["M", "Cycle: window → full screen → pop-out"],
+    ["Displays button", "Each screen off, full screen, or as the background (behind your windows)"],
+    ["Right-click ✦ in the top bar", "The visualizer's tools without opening it"],
     ["Esc or double-click", "Close"],
   ];
   return (
@@ -353,8 +354,18 @@ function VisualizerTab() {
       </Section>
       <Section title="Presets">
         <Row
+          label="Highlights only"
+          hint="Rotate through 62 hand-picked standout presets — the most reactive and detailed. Off: all of them."
+        >
+          <Toggle
+            label="Highlights only"
+            on={s.vizHighlights}
+            onChange={(v) => set("vizHighlights", v)}
+          />
+        </Row>
+        <Row
           label="Favourites only"
-          hint={`${s.vizFavorites.length} favourite${s.vizFavorites.length === 1 ? "" : "s"} — press F while a preset is showing.`}
+          hint={`${s.vizFavorites.length} favourite${s.vizFavorites.length === 1 ? "" : "s"} — press S while a preset is showing.`}
         >
           <Toggle
             label="Favourites only"

@@ -32,6 +32,8 @@ export function useContextMenu() {
     e.stopPropagation();
     setState({ x: e.clientX, y: e.clientY, items });
   };
+  /** Open at a point (for menus built asynchronously). */
+  const openXY = (items: MenuItem[], x: number, y: number) => setState({ x, y, items });
   /** Open below an element (a "⋯" button). */
   const openAt = (items: MenuItem[]) => (e: React.MouseEvent) => {
     e.preventDefault();
@@ -75,5 +77,5 @@ export function useContextMenu() {
     />
   ) : null;
 
-  return { open, openAt, menu };
+  return { open, openAt, openXY, menu };
 }

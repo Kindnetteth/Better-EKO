@@ -70,12 +70,22 @@ export function songMenuItems(t: Track, queueIndex?: number): MenuItem[] {
   const snd = useSound.getState();
   if (snd.songKey && snd.songKey === (t.path || t.id)) {
     const own = snd.perSong[snd.songKey];
-    items.push({
-      label: own
-        ? `✓ Use "${snd.active().name}" for This Song`
-        : `Use "${snd.active().name}" for This Song`,
-      onSelect: () => snd.setForSong(!own),
-    });
+    if (!own)
+      items.push({
+        label: "Save This Sound for This Song",
+        onSelect: () => snd.setForSong(true),
+      });
+    else {
+      if (snd.songEdited())
+        items.push({
+          label: "Save Changes to This Song's Sound",
+          onSelect: () => snd.setForSong(true),
+        });
+      items.push({
+        label: "Stop Using This Song's Own Sound",
+        onSelect: () => snd.setForSong(false),
+      });
+    }
   }
   if (queueIndex != null) {
     items.push(

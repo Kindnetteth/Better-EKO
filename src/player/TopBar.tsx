@@ -6,6 +6,8 @@ import { useSettingsStore } from "../store/useSettingsStore";
 import { useSubsonic } from "../subsonic/useSubsonic";
 import { useUpdaterStore } from "../store/useUpdaterStore";
 import { useVisualizerStore } from "./visualizer/useVisualizerStore";
+import { vizMenu } from "./visualizer/vizMenu";
+import { useContextMenu } from "./ContextMenu";
 // @pro → src/pro-stub in the free build (tier always "free" → no badge); the real
 // license store in the Pro build drives the PRO badge.
 import { useLicenseStore } from "@pro";
@@ -22,6 +24,7 @@ export function TopBar() {
   );
   const openSettings = () => useSettingsStore.getState().openSettings();
   const upd = useUpdaterStore();
+  const { openXY, menu } = useContextMenu();
 
   return (
     <header className="topbar" data-tauri-drag-region>
@@ -94,8 +97,14 @@ export function TopBar() {
 
         <div
           className="icon-btn"
-          title="Visualizer (V)"
+          title="Visualizer (V) · right-click for its tools"
           onClick={() => useVisualizerStore.getState().toggleAny()}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const r = e.currentTarget.getBoundingClientRect();
+            void vizMenu().then((items) => openXY(items, r.left, r.bottom + 6));
+          }}
           role="button"
           tabIndex={0}
           aria-label="Open the visualizer"
@@ -190,6 +199,7 @@ export function TopBar() {
         </div>
       </div>
       <WindowControls />
+      {menu}
     </header>
   );
 }

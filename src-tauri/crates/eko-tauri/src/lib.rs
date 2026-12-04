@@ -736,6 +736,7 @@ pub fn run() {
     builder = builder.manage(PendingOpen::default());
     builder = builder.manage(commands::loudness::LoudnessCache::default());
     builder = builder.manage(viz::VizWindow::default());
+    builder = builder.manage(viz::VizMirrors::default());
 
     // Windows/Linux: opening files while EKO runs starts a second process with the paths
     // as arguments. Forward them to the running instance (and focus it) instead — the

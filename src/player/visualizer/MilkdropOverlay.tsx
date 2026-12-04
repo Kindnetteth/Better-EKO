@@ -4,6 +4,8 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useVisualizerStore, type VizExternal } from "./useVisualizerStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
+import { HIGHLIGHTS } from "./highlights";
+import { setDisplayMode, type DisplayMode, type VizMonitor } from "./displays";
 
 /**
  * Full-screen MilkDrop visualizer (Butterchurn, MIT) — Visualizer ▸ On, or V.
@@ -16,7 +18,9 @@ import { useSettingsStore } from "../../store/useSettingsStore";
  * • Capped at 60 fps and rendered at a configurable fraction of the window's pixels.
  *
  * Keys: ←/→ previous/next · R random · S favourite · X hide preset · N show name ·
- * F full screen · P pop out · B background · M cycle the modes · Esc close.
+ * F full screen · P pop out · M cycle the modes · Esc close. Displays (the monitor button,
+ * or right-click the top bar's visualizer button) puts it on any screen, each full screen
+ * or as the background.
  */
 
 type Butterchurn = {
@@ -47,14 +51,15 @@ let libPromise: Promise<{ bc: Butterchurn; presets: PresetMap }> | null = null;
 function loadLib() {
   libPromise ??= (async () => {
     const unwrap = <T,>(m: unknown): T => ((m as { default?: T }).default ?? (m as T)) as T;
-    const [bcMod, base, extra, extra2] = await Promise.all([
+    const [bcMod, base, extra, extra2, md1] = await Promise.all([
       import("butterchurn"),
       import("butterchurn-presets"),
       import("butterchurn-presets/lib/butterchurnPresetsExtra.min.js"),
       import("butterchurn-presets/lib/butterchurnPresetsExtra2.min.js"),
+      import("butterchurn-presets/lib/butterchurnPresetsMD1.min.js"),
     ]);
     const presets: PresetMap = {};
-    for (const pack of [base, extra, extra2]) {
+    for (const pack of [base, extra, extra2, md1]) {
       const p = unwrap<{ getPresets: () => PresetMap }>(pack);
       Object.assign(presets, p.getPresets());
     }
@@ -122,15 +127,13 @@ type PresetPayload = {
   blend: number;
 } & Clock;
 
-interface VizMonitor {
-  index: number;
-  name: string;
-  width: number;
-  height: number;
-  mirrored: boolean;
-}
+const MODES: [DisplayMode, string, string][] = [
+  ["off", "Off", "Not on this display"],
+  ["full", "Full screen", "Full screen on this display"],
+  ["background", "Background", "Behind all your windows, like a live wallpaper"],
+];
 
-/** The Displays menu: tick the screens the visualizer should fill (mirrored). */
+/** The Displays menu: per screen, off / full screen / background. */
 function DisplaysMenu({ onClose }: { onClose: () => void }) {
   const [mons, setMons] = useState<VizMonitor[]>([]);
   useEffect(() => {
@@ -144,8 +147,11 @@ function DisplaysMenu({ onClose }: { onClose: () => void }) {
       void un.then((f) => f());
     };
   }, []);
-  const set = (on: number[]) => void invoke("viz_mirror", { monitors: on }).catch(() => {});
-  const picked = mons.filter((m) => m.mirrored).map((m) => m.index);
+  const setAll = (mode: DisplayMode) =>
+    void invoke("viz_mirror", {
+      monitors: mode === "off" ? [] : mons.map((m) => ({ index: m.index, mode })),
+    }).catch(() => {});
+  const any = mons.some((m) => m.mode !== "off");
   return (
     <div
       className="mdv-displays"
@@ -159,24 +165,34 @@ function DisplaysMenu({ onClose }: { onClose: () => void }) {
         </button>
       </div>
       {mons.map((m) => (
-        <button
-          key={m.index}
-          className={`mdv-displays__row${m.mirrored ? " on" : ""}`}
-          onClick={() =>
-            set(m.mirrored ? picked.filter((i) => i !== m.index) : [...picked, m.index])
-          }
-        >
-          <span className="mdv-displays__name">{m.name}</span>
-          <span className="mdv-displays__res">
-            {m.width}×{m.height}
-          </span>
-          <span className="mdv-displays__sw" aria-hidden="true" />
-        </button>
+        <div key={m.index} className={`mdv-displays__row${m.mode !== "off" ? " on" : ""}`}>
+          <div className="mdv-displays__label">
+            <span className="mdv-displays__name">{m.name}</span>
+            <span className="mdv-displays__res">
+              {m.width}×{m.height}
+            </span>
+          </div>
+          <div className="mdv-displays__seg" role="radiogroup" aria-label={m.name}>
+            {MODES.map(([mode, label, title]) => (
+              <button
+                key={mode}
+                role="radio"
+                aria-checked={m.mode === mode}
+                className={m.mode === mode ? "on" : undefined}
+                title={title}
+                onClick={() => void setDisplayMode(mons, m.index, mode)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
       ))}
       {mons.length > 1 && (
         <div className="mdv-displays__foot">
-          <button onClick={() => set(mons.map((m) => m.index))}>All</button>
-          <button disabled={!picked.length} onClick={() => set([])}>
+          <button onClick={() => setAll("full")}>All full screen</button>
+          <button onClick={() => setAll("background")}>All background</button>
+          <button disabled={!any} onClick={() => setAll("off")}>
             None
           </button>
         </div>
@@ -211,9 +227,9 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
       .then(setFull)
       .catch(() => {});
   }, []);
-  /** Move the visualizer into its own window ("popout" | "background"). */
+  /** Move the visualizer into its own window. */
   const detach = useCallback(
-    (mode: "popout" | "background") => {
+    (mode: "popout") => {
       if (!standalone) {
         if (full) void invoke("viz_fullscreen", { on: false }).catch(() => {});
         setFull(false);
@@ -236,6 +252,7 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
     prev: () => void;
     random: () => void;
     current: () => string | null;
+    leading: () => boolean;
   } | null>(null);
 
   // Native menu bridge + global V toggle (stays mounted while closed). Main window only.
@@ -255,11 +272,24 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
       void un.then((f) => f());
     };
   }, [standalone]);
-  // Follow the visualizer window (both the main window and the window itself listen).
+  // A display in background mode renders at low power.
+  useEffect(() => {
+    if (!IS_MIRROR) return;
+    const me = Number(LABEL.slice(12) || 0);
+    const load = () =>
+      void invoke<VizMonitor[]>("viz_monitors")
+        .then((m) => setLowPower(m.find((x) => x.index === me)?.mode === "background"))
+        .catch(() => {});
+    load();
+    const un = listen("viz-mirrors", load);
+    return () => {
+      void un.then((f) => f());
+    };
+  }, []);
+  // Follow the pop-out window (the main window's controls).
   useEffect(() => {
     const apply = (m: string) => {
-      if (standalone) setLowPower(m === "background");
-      else useVisualizerStore.getState().setExternal(m as VizExternal);
+      if (!standalone) useVisualizerStore.getState().setExternal(m as VizExternal);
     };
     void invoke<string>("viz_window_mode")
       .then(apply)
@@ -329,9 +359,11 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
           const s = useSettingsStore.getState();
           const hidden = new Set(s.vizHidden);
           let names = Object.keys(presets).filter((n) => !hidden.has(n));
-          if (s.vizFavoritesOnly) {
-            const fav = names.filter((n) => s.vizFavorites.includes(n));
-            if (fav.length) names = fav;
+          const fav = s.vizFavoritesOnly ? names.filter((n) => s.vizFavorites.includes(n)) : [];
+          if (fav.length) names = fav;
+          else if (s.vizHighlights) {
+            const hl = HIGHLIGHTS.filter((n) => presets[n] && !hidden.has(n));
+            if (hl.length) names = hl;
           }
           return names.length ? names : Object.keys(presets);
         };
@@ -398,9 +430,18 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
             show(e.payload);
           }
         });
+        // A window joined (or asked): restart the current preset here and send it with the
+        // clock, so every window starts it from the same state at the same moment.
+        // Presets carry state from frame to frame (feedback, per-frame variables); a
+        // window that started it later would otherwise stay out of step until the next one.
+        const resync = () => {
+          const cur = history[hi];
+          if (!cur) return;
+          load(cur, 0, curSeed);
+          announce(cur, 0);
+        };
         const unAsk = listen<string>("viz-preset-ask", (e) => {
-          if (e.payload !== LABEL && history[hi] && performance.now() >= followUntil)
-            announce(history[hi], 0);
+          if (e.payload !== LABEL && performance.now() >= followUntil) resync();
         });
         const unFrame = listen<FramePayload>("viz-frame", (e) => {
           const p = e.payload;
@@ -446,7 +487,13 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
         const prev = () => {
           if (hi > 0) show(history[--hi]);
         };
-        api.current = { next, prev, random, current: () => history[hi] ?? null };
+        api.current = {
+          next,
+          prev,
+          random,
+          current: () => history[hi] ?? null,
+          leading: () => performance.now() >= followUntil,
+        };
         random();
         // A new window asks what the others are showing (they answer, and it follows).
         void emit("viz-preset-ask", LABEL).catch(() => {});
@@ -477,13 +524,23 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
         window.addEventListener("resize", onResize);
 
         let last = 0;
+        let wasFollowing = false;
         const loop = (now: number) => {
           raf = requestAnimationFrame(loop);
           // 60 fps cap (ProMotion renders every other frame); 30 in the background.
           if (now - last < (lowPower ? 2 * FRAME_MS : FRAME_MS) - 2) return;
           last = now;
           // A follower renders from the leader's frames instead (see "viz-frame").
-          if (now < followUntil) return;
+          if (now < followUntil) {
+            wasFollowing = true;
+            return;
+          }
+          // The leader went away and this window leads now: restart the preset everywhere
+          // from here, so the windows that follow this one match it exactly.
+          if (wasFollowing) {
+            wasFollowing = false;
+            if (others > (IS_MIRROR ? 1 : 0)) resync();
+          }
           if (!pending) {
             pending = true;
             invoke<ArrayBuffer>("engine_waveform")
@@ -570,16 +627,11 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
         case "P":
           if (!standalone && !IS_MIRROR) detach("popout");
           return true;
-        case "b":
-        case "B":
-          if (!IS_MIRROR) detach("background");
-          return true;
         case "m":
         case "M":
-          // Cycle: in window → full screen → pop-out → background.
-          if (IS_MIRROR) return true;
-          if (standalone) detach("background");
-          else if (!full) toggleFull();
+          // Cycle: in window → full screen → pop-out.
+          if (IS_MIRROR || standalone) return true;
+          if (!full) toggleFull();
           else detach("popout");
           return true;
         case "s":
@@ -624,6 +676,18 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
     // Capture phase, so these keys don't also seek / skip tracks underneath.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
+  }, [open, act]);
+
+  // Commands from the top bar's visualizer menu: only the leading window acts (the others
+  // follow it), so a command happens once.
+  useEffect(() => {
+    if (!open) return;
+    const un = listen<string>("viz-command", (e) => {
+      if (api.current?.leading()) act(e.payload);
+    });
+    return () => {
+      void un.then((f) => f());
+    };
   }, [open, act]);
 
   if (!open) return null;
@@ -690,8 +754,8 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
         {!IS_MIRROR && (
           <button
             className={`mdv-btn${displays ? " on" : ""}`}
-            title="Show on displays"
-            aria-label="Show on displays"
+            title="Displays: full screen or background on any screen"
+            aria-label="Displays"
             onClick={() => setDisplays(!displays)}
           >
             <svg
@@ -719,15 +783,6 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
             onClick={() => detach("popout")}
           >
             ⧉
-          </button>
-        )}
-        {!IS_MIRROR && (
-          <button
-            className="mdv-btn"
-            title="Background: behind all your windows, like a live wallpaper (B)"
-            onClick={() => detach("background")}
-          >
-            ▣
           </button>
         )}
         <button className="mdv-btn" title="Close (Esc)" onClick={close}>

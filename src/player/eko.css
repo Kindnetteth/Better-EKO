@@ -1836,7 +1836,7 @@ label.imp-list:hover {
   bottom: 84px;
   transform: translateX(-50%);
   z-index: 3;
-  width: 300px;
+  width: 330px;
   padding: 8px;
   border-radius: 18px;
   background: rgba(0, 0, 0, 0.55);
@@ -1866,20 +1866,18 @@ label.imp-list:hover {
 }
 .mdv-displays__row {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 9px 10px;
-  border: 0;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px 10px;
   border-radius: 12px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
 }
-.mdv-displays__row:hover {
-  background: rgba(255, 255, 255, 0.08);
+.mdv-displays__row + .mdv-displays__row {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.mdv-displays__label {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
 }
 .mdv-displays__name {
   flex: 1;
@@ -1891,30 +1889,36 @@ label.imp-list:hover {
   font: 500 10.5px var(--mono);
   color: rgba(255, 255, 255, 0.45);
 }
-.mdv-displays__sw {
-  position: relative;
-  width: 30px;
-  height: 18px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.18);
-  transition: background 0.2s;
+/* Off / Full screen / Background */
+.mdv-displays__seg {
+  display: flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
 }
-.mdv-displays__sw::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #fff;
-  transition: transform 0.2s;
+.mdv-displays__seg button {
+  flex: 1;
+  padding: 5px 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  font: 600 11px var(--font);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
 }
-.mdv-displays__row.on .mdv-displays__sw {
+.mdv-displays__seg button:hover {
+  color: #fff;
+}
+.mdv-displays__seg button.on {
+  background: rgba(255, 255, 255, 0.92);
+  color: #000;
+}
+.mdv-displays__row.on .mdv-displays__seg button.on {
   background: var(--accent);
-}
-.mdv-displays__row.on .mdv-displays__sw::after {
-  transform: translateX(12px);
+  color: #fff;
 }
 .mdv-displays__foot {
   display: flex;
@@ -2625,6 +2629,16 @@ label.imp-list:hover {
 }
 .sndp-song input {
   accent-color: var(--accent);
+}
+.sndp-song__update {
+  margin-left: auto;
+  padding: 2px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: 600 10.5px var(--font);
+  cursor: pointer;
 }
 .sndp-pin {
   color: var(--accent);

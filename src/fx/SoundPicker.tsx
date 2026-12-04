@@ -49,6 +49,7 @@ export function SoundPicker() {
   const hasTrack = usePlayerStore((s) => s.currentIndex != null);
   const songKey = useSound((s) => s.songKey);
   const forSong = useSound((s) => (s.songKey ? !!s.perSong[s.songKey] : false));
+  const songEdited = useSound((s) => s.songEdited());
 
   const edit = () => {
     setOpen(false);
@@ -105,7 +106,7 @@ export function SoundPicker() {
               ))}
               <label
                 className={`sndp-song${songKey ? "" : " off"}`}
-                title="Remember this profile for this song: it switches to it whenever the song plays"
+                title="Save the sound playing now (with any changes) for this song. It plays with it every time; changing profiles later doesn't change it."
               >
                 <input
                   type="checkbox"
@@ -113,7 +114,18 @@ export function SoundPicker() {
                   disabled={!songKey}
                   onChange={(e) => st().setForSong(e.target.checked)}
                 />
-                Use this profile for this song only
+                Save this sound for this song
+                {forSong && songEdited && (
+                  <button
+                    className="sndp-song__update"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      st().setForSong(true);
+                    }}
+                  >
+                    Update
+                  </button>
+                )}
               </label>
               <div className="sndp-foot">
                 <button className="sndp-edit" onClick={edit}>

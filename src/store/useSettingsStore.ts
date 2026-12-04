@@ -76,6 +76,8 @@ const SCHEMA = {
   vizBlend: { def: 2.7, ok: isNum } as Spec<number>,
   vizQuality: { def: 0.75, ok: oneOf(0.5, 0.75, 1) } as Spec<VizQuality>,
   vizFavoritesOnly: { def: false, ok: isBool } as Spec<boolean>,
+  /** Rotate through the hand-picked standout presets (see highlights.ts) rather than all. */
+  vizHighlights: { def: true, ok: isBool } as Spec<boolean>,
   vizFavorites: { def: [], ok: isStrings } as Spec<string[]>,
   vizHidden: { def: [], ok: isStrings } as Spec<string[]>,
   vizShowName: { def: true, ok: isBool } as Spec<boolean>,
@@ -132,5 +134,24 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     } catch {
       /* ignore quota errors */
     }
+    // Tell EKO's other windows (the visualizer windows run their own copy of this store).
+    void import("@tauri-apps/api/event")
+      .then(({ emit }) => emit("settings-sync", { key, value }))
+      .catch(() => {});
   },
 }));
+
+/** Apply settings changed in EKO's other windows. Call once per window. */
+export function syncSettingsAcrossWindows() {
+  void import("@tauri-apps/api/event")
+    .then(({ listen }) =>
+      listen<{ key: keyof Persisted; value: unknown }>("settings-sync", (e) => {
+        const { key, value } = e.payload;
+        if (!KEYS.includes(key)) return;
+        const cur = useSettingsStore.getState()[key];
+        if (JSON.stringify(cur) === JSON.stringify(value)) return;
+        useSettingsStore.setState({ [key]: value } as Partial<Persisted>);
+      }),
+    )
+    .catch(() => {});
+}

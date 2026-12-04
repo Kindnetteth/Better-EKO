@@ -8,6 +8,29 @@ The project is pre-1.0 — the API and feature set are still settling.
 
 ## [Unreleased]
 
+### Added
+- **Visualizer, per display:** the Displays menu sets each screen to Off, **Full screen** or
+  **Background** (behind all your windows, like a live wallpaper — the opposite of always on
+  top). The separate Background button is gone.
+- **Visualizer tools without opening it:** right-click the ✦ button in the top bar for
+  next / previous / random preset, favourite, hide, pop out, displays, how often presets
+  change, crossfade, quality, highlights and favourites.
+- **Highlights:** the visualizer now rotates through 62 hand-picked standout presets — the
+  most reactive and detailed (Flexi, Martin, Geiss, Rovastar, Eo.S., Zylot …). Turn off
+  "Highlights only" for all of them. Plus 28 classic MilkDrop 1 presets.
+
+### Changed
+- **A song's own sound is saved as it is:** "Save This Sound for This Song" keeps the sound
+  playing at that moment, edits included. Picking or editing profiles later doesn't change
+  it; save again to update it.
+
+### Fixed
+- **Background visualizer on Windows** now covers the whole screen (no strip uncovered at
+  the left and top).
+- **Visualizer windows stay in sync** when one opens or closes: the current preset restarts
+  on every screen at once, instead of drifting until the next preset.
+- Settings changed in one window (favourites, hidden presets, …) reach the visualizer windows.
+
 ## [0.6.2] - 2026-12-04
 
 ### Added
