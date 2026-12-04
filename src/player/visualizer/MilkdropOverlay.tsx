@@ -83,7 +83,9 @@ const LABEL = (() => {
 const IS_MIRROR = LABEL.startsWith("visualizer-m");
 /** Who leads when several visualizer windows run (lowest wins): the main window's overlay,
  * then the pop-out / background window, then the mirrors by screen. */
-const RANK = IS_MIRROR ? 10 + Number(LABEL.slice(12) || 0) : LABEL === "visualizer" ? 1 : 0;
+/** Display index of a mirror window ("visualizer-m<display>g<generation>"). */
+const DISPLAY = IS_MIRROR ? Number(LABEL.slice(12).split("g")[0] || 0) : -1;
+const RANK = IS_MIRROR ? 10 + DISPLAY : LABEL === "visualizer" ? 1 : 0;
 
 /** Seeded random (mulberry32). Swapped in for Math.random only while Butterchurn runs, so
  * every window's presets draw the same "random" numbers. */
@@ -119,6 +121,9 @@ interface Clock {
   fps: number;
 }
 type FramePayload = Clock & { from: string; rank: number; a: string };
+/** "What are you showing?" — with what the asker shows, so a leader already in step
+ *  doesn't restart for nothing. */
+type AskPayload = { from: string; name: string | null; seed: number };
 type PresetPayload = {
   from: string;
   rank: number;
@@ -275,7 +280,7 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
   // A display in background mode renders at low power.
   useEffect(() => {
     if (!IS_MIRROR) return;
-    const me = Number(LABEL.slice(12) || 0);
+    const me = DISPLAY;
     const load = () =>
       void invoke<VizMonitor[]>("viz_monitors")
         .then((m) => setLowPower(m.find((x) => x.index === me)?.mode === "background"))
@@ -398,6 +403,8 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
             blend,
             ...clock(),
           } satisfies PresetPayload).catch(() => {});
+        // Set once the cycle timer exists: a preset change restarts its countdown.
+        let resetCycle = () => {};
         const show = (n: string, blend = useSettingsStore.getState().vizBlend) => {
           if (performance.now() < followUntil) {
             // Following another window: ask it to change instead, so all stay identical.
@@ -407,10 +414,28 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
           load(n, blend, (Math.random() * 2 ** 31) | 0);
           flashName(n);
           announce(n, blend);
+          resetCycle();
         };
+        // Opening: join whatever the other windows already show, rather than picking a new
+        // preset. For a moment after opening this window takes any window's preset.
+        let joining = true;
         const unPreset = listen<PresetPayload>("viz-preset", (e) => {
           const p = e.payload;
-          if (p.from === LABEL || !presets[p.name] || p.rank > RANK) return;
+          if (p.from === LABEL || !presets[p.name]) return;
+          if (joining) {
+            // Joined: the answering window restarted the preset and sent its clock, so
+            // loading it here leaves both in the same state — this one can lead at once.
+            joining = false;
+            setClock(p);
+            load(p.name, 0, p.seed);
+            history.splice(hi + 1);
+            history.push(p.name);
+            hi = history.length - 1;
+            flashName(p.name);
+            resetCycle();
+            return;
+          }
+          if (p.rank > RANK) return;
           lastRemote = Date.now();
           followUntil = performance.now() + 600;
           setClock(p);
@@ -440,13 +465,22 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
           load(cur, 0, curSeed);
           announce(cur, 0);
         };
-        const unAsk = listen<string>("viz-preset-ask", (e) => {
-          if (e.payload !== LABEL && performance.now() >= followUntil) resync();
+        const unAsk = listen<AskPayload>("viz-preset-ask", (e) => {
+          const a = e.payload;
+          if (a.from === LABEL || joining || performance.now() < followUntil) return;
+          // Already in step (same preset, same seed)? Nothing to restart.
+          if (a.name === history[hi] && a.seed === curSeed) return;
+          resync();
         });
         const unFrame = listen<FramePayload>("viz-frame", (e) => {
           const p = e.payload;
           if (p.from === LABEL || p.rank > RANK) return;
-          if (performance.now() >= followUntil) void emit("viz-preset-ask", LABEL).catch(() => {});
+          if (performance.now() >= followUntil)
+            void emit("viz-preset-ask", {
+              from: LABEL,
+              name: history[hi] ?? null,
+              seed: curSeed,
+            } satisfies AskPayload).catch(() => {});
           followUntil = performance.now() + 600;
           fromB64(p.a.slice(0, 1368), mono);
           fromB64(p.a.slice(1368, 2736), left);
@@ -494,11 +528,19 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
           current: () => history[hi] ?? null,
           leading: () => performance.now() >= followUntil,
         };
-        random();
-        // A new window asks what the others are showing (they answer, and it follows).
-        void emit("viz-preset-ask", LABEL).catch(() => {});
+        // A new window asks what the others are showing; with no answer, it picks one.
+        void emit("viz-preset-ask", {
+          from: LABEL,
+          name: null,
+          seed: 0,
+        } satisfies AskPayload).catch(() => {});
+        const joinTimer = setTimeout(() => {
+          if (!joining) return;
+          joining = false;
+          random();
+        }, 450);
 
-        const resetCycle = () => {
+        resetCycle = () => {
           if (cycleTimer) clearInterval(cycleTimer);
           const secs = useSettingsStore.getState().vizCycle;
           // Mirrors follow; one cycles on its own only when nothing else is leading.
@@ -575,6 +617,7 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
         raf = requestAnimationFrame(loop);
 
         cleanupRef.current = () => {
+          clearTimeout(joinTimer);
           unSettings();
           void unPreset.then((f) => f());
           void unAsk.then((f) => f());
@@ -621,7 +664,8 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
           return true;
         case "f":
         case "F":
-          toggleFull();
+          // A display window is already full screen (its mode is set in Displays).
+          if (!IS_MIRROR) toggleFull();
           return true;
         case "p":
         case "P":
@@ -744,13 +788,15 @@ export function MilkdropOverlay({ standalone = false }: { standalone?: boolean }
           ⊘
         </button>
         <span className="mdv-sep" />
-        <button
-          className={`mdv-btn${full ? " on" : ""}`}
-          title={full ? "Exit full screen (F)" : "Full screen (F)"}
-          onClick={toggleFull}
-        >
-          ⛶
-        </button>
+        {!IS_MIRROR && (
+          <button
+            className={`mdv-btn${full ? " on" : ""}`}
+            title={full ? "Exit full screen (F)" : "Full screen (F)"}
+            onClick={toggleFull}
+          >
+            ⛶
+          </button>
+        )}
         {!IS_MIRROR && (
           <button
             className={`mdv-btn${displays ? " on" : ""}`}

@@ -89,9 +89,10 @@ pub fn viz_fullscreen(window: tauri::WebviewWindow, on: Option<bool>) -> Result<
     Ok(next)
 }
 
-/// Each display's visualizer mode ("full" | "background"); absent = off.
+/// Each display's visualizer: its mode ("full" | "background") and the generation of its
+/// window (a mode change opens a fresh window; see `viz_mirror`). Absent = off.
 #[derive(Default)]
-pub struct VizMirrors(Mutex<HashMap<usize, String>>);
+pub struct VizMirrors(Mutex<HashMap<usize, (String, u32)>>);
 
 /// One screen, for the visualizer's Displays menu.
 #[derive(serde::Serialize)]
@@ -114,76 +115,102 @@ pub struct MirrorSpec {
 
 const MIRROR: &str = "visualizer-m";
 
+/// "visualizer-m<display>g<generation>" → display.
 fn mirror_index(label: &str) -> Option<usize> {
-    label.strip_prefix(MIRROR)?.parse().ok()
+    let rest = label.strip_prefix(MIRROR)?;
+    rest.split('g').next()?.parse().ok()
 }
 
 /// Every screen, and the visualizer's mode on it.
 #[tauri::command]
 pub fn viz_monitors(app: AppHandle) -> Vec<VizMonitor> {
-    let on: Vec<usize> = app
-        .webview_windows()
-        .keys()
-        .filter_map(|l| mirror_index(l))
-        .collect();
     let modes = app.state::<VizMirrors>().0.lock().unwrap().clone();
     app.available_monitors()
         .unwrap_or_default()
         .iter()
         .enumerate()
-        .map(|(i, m)| {
-            let mirrored = on.contains(&i);
-            VizMonitor {
-                index: i,
-                name: m
-                    .name()
-                    .cloned()
-                    .unwrap_or_else(|| format!("Display {}", i + 1)),
-                width: m.size().width,
-                height: m.size().height,
-                mirrored,
-                mode: if mirrored {
-                    modes.get(&i).cloned().unwrap_or_else(|| "full".into())
-                } else {
-                    "off".into()
-                },
-            }
+        .map(|(i, m)| VizMonitor {
+            index: i,
+            name: m
+                .name()
+                .cloned()
+                .unwrap_or_else(|| format!("Display {}", i + 1)),
+            width: m.size().width,
+            height: m.size().height,
+            mirrored: modes.contains_key(&i),
+            mode: modes
+                .get(&i)
+                .map(|(m, _)| m.clone())
+                .unwrap_or_else(|| "off".into()),
         })
         .collect()
 }
 
-/// Put a display's window into `mode`. Background covers the display exactly: no shadow
-/// or frame (on Windows an undecorated window otherwise keeps a resize border and shadow
-/// that leave the left / top edge uncovered), physical pixels, set again after showing
-/// (moving onto a display with another scale factor rescales the first size).
-fn apply_mode(w: &tauri::WebviewWindow, m: &tauri::Monitor, mode: &str) {
-    let place = || {
-        let _ = w.set_position(*m.position());
-        let _ = w.set_size(*m.size());
-    };
+/// Cover the display exactly, in physical pixels.
+fn place(w: &tauri::WebviewWindow, m: &tauri::Monitor) {
+    let _ = w.set_position(*m.position());
+    let _ = w.set_size(*m.size());
+}
+
+/// Show a fresh display window in `mode`. Each mode gets its own window rather than
+/// switching one in place: macOS crashes taking a window that is visible on every Space to
+/// full screen, and a clean window can't inherit a frame, shadow or level from the other
+/// mode. Background covers the display exactly — no shadow or frame (on Windows an
+/// undecorated window otherwise keeps a resize border and shadow that leave the left / top
+/// edge uncovered) — and is placed again once shown, because macOS and Windows may adjust a
+/// window's first frame (scale factor, menu bar) as it appears.
+fn open_display(
+    app: &AppHandle,
+    i: usize,
+    gen: u32,
+    m: &tauri::Monitor,
+    mode: &str,
+) -> Result<tauri::WebviewWindow, String> {
+    let scale = m.scale_factor();
+    let pos = m.position().to_logical::<f64>(scale);
+    let size = m.size().to_logical::<f64>(scale);
+    let label = format!("{MIRROR}{i}g{gen}");
+    let mut b = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
+        .title("EKO Visualizer")
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .position(pos.x, pos.y)
+        .inner_size(size.width, size.height)
+        .theme(Some(tauri::Theme::Dark))
+        .visible(false);
     if mode == "background" {
-        let _ = w.set_fullscreen(false);
-        let _ = w.set_always_on_top(false);
-        let _ = w.set_decorations(false);
-        let _ = w.set_shadow(false);
-        let _ = w.set_resizable(false);
-        place();
-        let _ = w.set_always_on_bottom(true);
-        let _ = w.set_ignore_cursor_events(true);
-        let _ = w.set_skip_taskbar(true);
-        let _ = w.set_visible_on_all_workspaces(true);
-        let _ = w.show();
-        place();
-    } else {
-        let _ = w.set_ignore_cursor_events(false);
-        let _ = w.set_always_on_bottom(false);
-        let _ = w.set_visible_on_all_workspaces(false);
-        let _ = w.set_skip_taskbar(false);
-        let _ = w.set_shadow(false);
-        place();
-        let _ = w.show();
-        let _ = w.set_fullscreen(true);
+        b = b
+            .always_on_bottom(true)
+            .skip_taskbar(true)
+            .visible_on_all_workspaces(true);
     }
+    let w = b.build().map_err(|e| e.to_string())?;
+    place(&w, m);
+    if mode == "background" {
+        let _ = w.set_ignore_cursor_events(true);
+        let _ = w.show();
+        place(&w, m);
+        // And once more after the window server has settled it.
+        let (w2, m2) = (w.clone(), m.clone());
+        std::thread::spawn(move || {
+            for ms in [120, 500] {
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                place(&w2, &m2);
+            }
+        });
+    } else {
+        let _ = w.show();
+        // macOS: "simple" full screen — covers the display, menu bar and Dock included,
+        // without a Space of its own. Native full screen there takes Esc to leave (leaving a
+        // small window behind) and closing it leaves an empty Space.
+        #[cfg(target_os = "macos")]
+        let _ = w.set_simple_fullscreen(true);
+        #[cfg(not(target_os = "macos"))]
+        let _ = w.set_fullscreen(true);
+        let _ = w.set_focus();
+    }
+    Ok(w)
 }
 
 /// Show the visualizer on exactly these displays (indices from `viz_monitors`), each in
@@ -203,40 +230,43 @@ pub async fn viz_mirror(app: AppHandle, monitors: Vec<MirrorSpec>) -> Result<(),
             (s.index, mode.to_string())
         })
         .collect();
+    let state = app.state::<VizMirrors>();
+    let before = state.0.lock().unwrap().clone();
+    // Close displays switched off or to another mode.
     for (label, w) in app.webview_windows() {
-        if mirror_index(&label).is_some_and(|i| !want.contains_key(&i)) {
-            let _ = w.destroy();
+        if let Some(i) = mirror_index(&label) {
+            let keep = matches!((before.get(&i), want.get(&i)), (Some((a, _)), Some(b)) if a == b);
+            if !keep {
+                let _ = w.destroy();
+            }
         }
     }
-    let before = app.state::<VizMirrors>().0.lock().unwrap().clone();
+    let mut next: HashMap<usize, (String, u32)> = HashMap::new();
     for (&i, mode) in &want {
-        let m = &all[i];
-        let label = format!("{MIRROR}{i}");
-        if let Some(w) = app.get_webview_window(&label) {
-            if before.get(&i) != Some(mode) {
-                apply_mode(&w, m, mode);
+        if let Some((m, g)) = before.get(&i) {
+            if m == mode {
+                next.insert(i, (m.clone(), *g));
+                continue;
             }
-            continue;
         }
-        let w = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
-            .title("EKO Visualizer")
-            .decorations(false)
-            .shadow(false)
-            .resizable(false)
-            .theme(Some(tauri::Theme::Dark))
-            .visible(false)
-            .build()
-            .map_err(|e| e.to_string())?;
-        apply_mode(&w, m, mode);
+        let gen = before.get(&i).map_or(0, |(_, g)| g + 1);
+        let w = open_display(&app, i, gen, &all[i], mode)?;
         let handle = app.clone();
         w.on_window_event(move |e| {
             if matches!(e, tauri::WindowEvent::Destroyed) {
-                handle.state::<VizMirrors>().0.lock().unwrap().remove(&i);
+                // Only if this window is still the display's (not replaced by a new mode).
+                let st = handle.state::<VizMirrors>();
+                let mut map = st.0.lock().unwrap();
+                if map.get(&i).is_some_and(|(_, g)| *g == gen) {
+                    map.remove(&i);
+                }
+                drop(map);
                 let _ = handle.emit("viz-mirrors", ());
             }
         });
+        next.insert(i, (mode.clone(), gen));
     }
-    *app.state::<VizMirrors>().0.lock().unwrap() = want;
+    *state.0.lock().unwrap() = next;
     let _ = app.emit("viz-mirrors", ());
     Ok(())
 }

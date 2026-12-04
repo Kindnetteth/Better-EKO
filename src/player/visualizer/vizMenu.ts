@@ -25,7 +25,16 @@ export async function vizMenu(): Promise<MenuItem[]> {
     ["background", "Background"],
   ];
   return [
-    { label: running ? "Close Visualizer" : "Open Visualizer", onSelect: () => v.toggleAny() },
+    {
+      label: running ? "Close Visualizer Everywhere" : "Open Visualizer",
+      onSelect: () => {
+        if (!running) return v.toggleAny();
+        // Every visualizer: the player's, the pop-out and every display.
+        v.close();
+        void invoke("viz_window", { mode: "close" }).catch(() => {});
+        void invoke("viz_mirror", { monitors: [] }).catch(() => {});
+      },
+    },
     {
       label: "Pop Out",
       disabled: v.external === "popout",

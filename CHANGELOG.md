@@ -30,6 +30,13 @@ The project is pre-1.0 — the API and feature set are still settling.
 - **Visualizer windows stay in sync** when one opens or closes: the current preset restarts
   on every screen at once, instead of drifting until the next preset.
 - Settings changed in one window (favourites, hidden presets, …) reach the visualizer windows.
+- **Background from Off on macOS** fills the screen straight away (it needed Full screen first).
+- Switching a display from Background to Full screen no longer crashes EKO; Full screen on
+  macOS no longer opens a separate Space.
+- **Reopening the visualizer joins what's already playing** on your other screens instead of
+  picking a new preset.
+- **Next / Previous resets the auto-change timer**, so the new preset gets its full time.
+- Right-click ✦ → **Close Visualizer Everywhere** closes it on every screen at once.
 
 ## [0.6.2] - 2026-12-04
 
