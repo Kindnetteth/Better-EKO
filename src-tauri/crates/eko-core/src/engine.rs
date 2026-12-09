@@ -1386,7 +1386,7 @@ fn decode_and_play(
     let mut decoder = opened.decoder;
     let mut track_id = opened.track_id;
     let mut file_rate = opened.file_rate;
-    let mut file_ch = opened.file_ch;
+    let file_ch = opened.file_ch;
     let n_frames = opened.n_frames;
     let src_bits = opened.src_bits;
     let codec_name = opened.codec;
@@ -1733,8 +1733,12 @@ fn decode_and_play(
                                     SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
                                 sb.copy_interleaved_ref(decoded);
                                 let mut chunk = sb.samples().to_vec();
-                                if file_ch != out_ch {
-                                    chunk = remix(&chunk, file_ch, out_ch);
+                                // Trust the decoded packet's layout, not the container's:
+                                // some mono AAC files declare 2 channels, and reading mono
+                                // as stereo played them at double speed.
+                                let ch = spec.channels.count().max(1);
+                                if ch != out_ch {
+                                    chunk = remix(&chunk, ch, out_ch);
                                 }
                                 if let Some(rs) = resampler.as_mut() {
                                     chunk = rs.process(&chunk);
@@ -1830,7 +1834,6 @@ fn decode_and_play(
                     decoder = nd.decoder;
                     track_id = nd.track_id;
                     file_rate = nd.file_rate;
-                    file_ch = nd.file_ch;
                     // Keep the resampler's state across a gapless join: the next item
                     // continues the same waveform timeline at the same rate.
                     decoding = true;
@@ -3126,3 +3129,4 @@ mod tests {
         assert!(!engine.session_view().exists);
     }
 }
+

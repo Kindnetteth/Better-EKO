@@ -8,6 +8,12 @@ The project is pre-1.0 — the API and feature set are still settling.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-09
+
+### Fixed
+
+- Mono files whose container claims two channels (some AAC/.m4a recordings) no longer play at double speed: playback now follows the decoded audio's real channel layout.
+
 ## [0.7.1] - 2026-12-09
 
 ### Fixed
