@@ -125,8 +125,13 @@ export function applyPoll({ status: st, player: pl }: Poll) {
     const s1 = usePlayerStore.getState();
     const t = s1.currentIndex != null ? s1.tracks[s1.currentIndex] : undefined;
     if (pl.uid !== recordedUid) {
-      recordedUid = pl.uid;
-      if (t?.qid === pl.uid) recordPlay(t);
+      // Only mark the slot as recorded once the store's queue has caught up with it: on a
+      // slow first poll (seen on Windows) the engine reports the new uid before `tracks`
+      // holds it, and marking it early meant that play was never recorded.
+      if (t?.qid === pl.uid) {
+        recordedUid = pl.uid;
+        recordPlay(t);
+      }
     } else if (st && st.durMs > 0) {
       // Repeat-one wraps the same slot back to the start: that is a new listen.
       const now = st.posMs / 1000;

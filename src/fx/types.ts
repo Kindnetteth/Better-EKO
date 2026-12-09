@@ -57,6 +57,8 @@ export interface VinylFx {
 }
 export interface FxSettings {
   speed: number;
+  /** The Output stage (loudness hold and final gain); off = both bypassed. */
+  outputOn: boolean;
   keepLoudness: boolean;
   outputDb: number;
   filter: FilterFx;
@@ -81,6 +83,7 @@ export type FxModuleKey =
 
 export const DEFAULT_FX: FxSettings = {
   speed: 1,
+  outputOn: true,
   keepLoudness: true,
   outputDb: 0,
   filter: { enabled: false, lowCut: 20, highCut: 20000, resonance: 0.707 },
@@ -111,6 +114,7 @@ export function withDefaults(fx: Partial<FxSettings> | undefined): FxSettings {
     v && typeof v === "object" ? { ...d, ...(v as Partial<T>) } : { ...d };
   return {
     speed: num(f.speed, 1),
+    outputOn: typeof f.outputOn === "boolean" ? f.outputOn : true,
     keepLoudness: typeof f.keepLoudness === "boolean" ? f.keepLoudness : true,
     outputDb: num(f.outputDb, 0),
     filter: mod(f.filter, DEFAULT_FX.filter),
@@ -128,7 +132,7 @@ export function withDefaults(fx: Partial<FxSettings> | undefined): FxSettings {
 export function fxAudible(f: FxSettings): boolean {
   return (
     Math.abs(f.speed - 1) > 1e-4 ||
-    Math.abs(f.outputDb) > 1e-3 ||
+    (f.outputOn && Math.abs(f.outputDb) > 1e-3) ||
     f.filter.enabled ||
     f.compressor.enabled ||
     f.saturation.enabled ||

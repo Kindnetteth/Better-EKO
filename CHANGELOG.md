@@ -8,6 +8,14 @@ The project is pre-1.0 — the API and feature set are still settling.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-09
+
+### Fixed
+
+- Sound editor: switching the Output card off now really bypasses it (no loudness levelling, no output gain).
+- History: plays are recorded even when the first poll after a track change arrives before the queue has caught up (seen on Windows).
+- 3-band waveform: the low/mid/high lines are smoothed properly and drawn as curves, so they flow instead of jittering.
+
 ## [0.7.0] - 2026-12-04
 
 ### Added

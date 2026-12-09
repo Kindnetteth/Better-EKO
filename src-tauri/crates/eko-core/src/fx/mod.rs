@@ -131,6 +131,8 @@ fx_struct!(ReverbFx {
 pub struct FxSettings {
     /// Playback speed (pitch moves with it — "Slowed"). 1.0 = normal.
     pub speed: f32,
+    /// The Output stage (loudness hold and final gain); off = both bypassed.
+    pub output_on: bool,
     /// Hold the overall loudness steady whatever the effects do.
     pub keep_loudness: bool,
     /// Final gain, dB.
@@ -149,6 +151,7 @@ impl Default for FxSettings {
     fn default() -> Self {
         Self {
             speed: 1.0,
+            output_on: true,
             keep_loudness: true,
             output_db: 0.0,
             filter: FilterFx::default(),
@@ -217,7 +220,7 @@ impl FxSettings {
         (self.speed - 1.0).abs() > 1e-4
             || self.pan.enabled
             || self.vinyl.enabled
-            || self.output_db.abs() > 1e-3
+            || (self.output_on && self.output_db.abs() > 1e-3)
             || self.filter.enabled
             || self.compressor.enabled
             || self.saturation.enabled
@@ -466,10 +469,11 @@ impl Chain {
         }
         let k = self
             .keep
-            .process(f, s.keep_loudness && s.audible())
+            .process(f, s.output_on && s.keep_loudness && s.audible())
             .min(self.keep_cap);
         let k = 1.0 + (k - 1.0) * a;
-        self.trim.set(db(s.output_db));
+        self.trim
+            .set(if s.output_on { db(s.output_db) } else { 1.0 });
         let t = self.trim.tick() * k;
         for x in f.iter_mut() {
             *x = flush(*x * t);

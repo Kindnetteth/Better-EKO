@@ -37,6 +37,7 @@ export function BandWaveform() {
   // so the scroll is continuous at any refresh rate and cheap at full screen.
   const strip = useRef<{ c: HTMLCanvasElement; upTo: number; key: string } | null>(null);
   const head = useRef(-1);
+  const levels = useRef(new Float32Array(0));
 
   const ref = useCanvasLoop(({ ctx, w, h, dt, ink, hint }) => {
     const { cols, colCount } = nativeEngine.meters();
@@ -118,65 +119,40 @@ export function BandWaveform() {
     ctx.restore();
 
     const visible = Math.min(pw, whole - oldest);
-    const lines: [number, number][][] = [[], [], []];
-    if (showLines) {
-      for (let i = 0; i < visible; i++) {
-        const j = whole - 1 - i;
-        const idx = (j % cap) * COL_FIELDS;
-        const x = pw - 1 - i - frac + 0.5;
-        lines[0].push([x, yDb(cols[idx + 2])]);
-        lines[1].push([x, yDb(cols[idx + 3])]);
-        lines[2].push([x, yDb(cols[idx + 4])]);
-      }
-    }
-    if (showLines) {
-      // Light smoothing (±4 columns ≈ 40 ms) so the lines read as levels, not noise.
+    if (showLines && visible > 1) {
+      // Zero-phase one-pole smoothing (≈60 ms each way) on the linear level, then dB, drawn
+      // as a curve through the midpoints: steady, flowing lines instead of stepped noise.
+      const lv = levels.current.length >= visible ? levels.current : new Float32Array(pw + 8);
+      levels.current = lv;
+      const A = 0.15;
       ctx.lineJoin = "round";
-      lines.forEach((pts, k) => {
-        if (pts.length < 2) return;
-        const R = 4;
-        ctx.beginPath();
-        for (let i = 0; i < pts.length; i++) {
-          let sum = 0;
-          let n = 0;
-          for (let j = Math.max(0, i - R); j <= Math.min(pts.length - 1, i + R); j++) {
-            sum += pts[j][1];
-            n++;
-          }
-          const y = sum / n;
-          if (i === 0) ctx.moveTo(pts[i][0], y);
-          else ctx.lineTo(pts[i][0], y);
+      ctx.lineCap = "round";
+      for (let k = 0; k < 3; k++) {
+        for (let i = 0; i < visible; i++) {
+          const j = whole - 1 - i;
+          lv[i] = cols[(j % cap) * COL_FIELDS + 2 + k];
         }
-        // Vivid, fully saturated lines with a thin dark edge so they stay crisp over the fill.
+        for (let i = 1; i < visible; i++) lv[i] += (lv[i - 1] - lv[i]) * (1 - A);
+        for (let i = visible - 2; i >= 0; i--) lv[i] += (lv[i + 1] - lv[i]) * (1 - A);
+        ctx.beginPath();
+        let px = pw - 1 - frac + 0.5;
+        let py = yDb(lv[0]);
+        ctx.moveTo(px, py);
+        for (let i = 1; i < visible; i++) {
+          const x = pw - 1 - i - frac + 0.5;
+          const y = yDb(lv[i]);
+          ctx.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2);
+          px = x;
+          py = y;
+        }
+        ctx.lineTo(px, py);
         ctx.strokeStyle = "rgba(0,0,0,0.55)";
         ctx.lineWidth = 4.2;
         ctx.stroke();
         ctx.strokeStyle = LINE_RGB[k];
         ctx.lineWidth = 2.6;
         ctx.stroke();
-        // Legend (with the explanation on hover).
-        ctx.font = "700 9px ui-monospace, SF Mono, Menlo, monospace";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
-        const legend: [string, string][] = [
-          ["LOW", LINE_RGB[0]],
-          ["MID", LINE_RGB[1]],
-          ["HIGH", LINE_RGB[2]],
-        ];
-        let lx = 8;
-        for (const [lab, col] of legend) {
-          ctx.fillStyle = col;
-          ctx.fillText(lab, lx, 6);
-          lx += ctx.measureText(lab).width + 10;
-        }
-        hint(
-          4,
-          2,
-          lx,
-          16,
-          "3-band waveform, newest on the right (~100 columns/s). Lines: RMS level of lows (below 250 Hz), mids and highs (above 4 kHz) on the dB scale at the right. The fill's colour shows the balance.",
-        );
-      });
+      }
     }
     // Legend (with the explanation on hover).
     ctx.font = "700 9px ui-monospace, SF Mono, Menlo, monospace";

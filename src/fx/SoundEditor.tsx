@@ -340,7 +340,12 @@ export function SoundEditor() {
           );
         })}
 
-        <Card title="Output" blurb="Level after the effects" on>
+        <Card
+          title="Output"
+          blurb="Level after the effects"
+          on={fx.outputOn}
+          onToggle={(v) => st().setFx((f) => ({ ...f, outputOn: v }))}
+        >
           <div
             className="snd-row"
             title="While effects are on, gently matches the original loudness (it never adds more than 3 dB)"
@@ -362,6 +367,7 @@ export function SoundEditor() {
             max={6}
             fmt={fmtDb}
             def={0}
+            disabled={!fx.outputOn}
             onChange={(v) => st().setFx((f) => ({ ...f, outputDb: Math.abs(v) < 0.15 ? 0 : v }))}
           />
         </Card>
