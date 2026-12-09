@@ -20,7 +20,7 @@ const DB_TICKS = [0, -12, -24, -36, -48];
 /** Columns per second (10 ms each). */
 const COLS_PER_S = 100;
 /** How far the display trails the newest column, so it never runs dry between polls. */
-const LAG = 5;
+const LAG = 8;
 
 /** One column's colour (balance → hue, rekordbox-style; 25 % white keeps quiet bands visible). */
 function colColour(lo: number, md: number, hi: number) {
@@ -37,7 +37,6 @@ export function BandWaveform() {
   // so the scroll is continuous at any refresh rate and cheap at full screen.
   const strip = useRef<{ c: HTMLCanvasElement; upTo: number; key: string } | null>(null);
   const head = useRef(-1);
-  const levels = useRef(new Float32Array(0));
 
   const ref = useCanvasLoop(({ ctx, w, h, dt, ink, hint }) => {
     const { cols, colCount } = nativeEngine.meters();
@@ -72,14 +71,21 @@ export function BandWaveform() {
     let hd = head.current;
     const lag = colCount - hd;
     if (hd < 0 || lag > 60 || lag < 0) hd = Math.max(0, colCount - LAG);
-    else hd += dt * COLS_PER_S + (lag - LAG) * Math.min(1, dt * 3);
+    else {
+      // Exactly 100 columns/s. The feed is clocked by the audio itself, so the lag stays
+      // in band on its own; only if it drifts out (a stall, a hiccup) is it eased back.
+      const ease = lag < 2 ? -0.1 : lag > 24 ? 0.1 : 0;
+      hd += dt * COLS_PER_S * (1 + ease);
+    }
     hd = Math.max(0, Math.min(colCount, hd));
     head.current = hd;
     const whole = Math.floor(hd);
-    const frac = hd - whole;
     const oldest = Math.max(0, colCount - cap);
 
     const dpr = ctx.getTransform().a || 1;
+    // Scroll in whole device pixels: a fractional offset re-blends every column across two
+    // pixels differently each frame, which reads as a faint flicker in the fill.
+    const frac = Math.round((hd - whole) * dpr) / dpr;
     const sw = pw + 2;
     const key = `${sw}x${Math.round(h)}@${dpr}`;
     let st = strip.current;
@@ -107,7 +113,18 @@ export function BandWaveform() {
       const idx = (j % cap) * COL_FIELDS;
       const y0 = mid - Math.min(1, Math.max(-1, cols[idx + 1])) * half;
       const y1 = mid - Math.min(1, Math.max(-1, cols[idx])) * half;
-      sx.fillStyle = colColour(cols[idx + 2], cols[idx + 3], cols[idx + 4]);
+      // Colour from this column and the 3 before it: the balance changes far faster than
+      // the eye follows, and column-to-column hue jumps shimmer as they scroll.
+      let lo = 0;
+      let md = 0;
+      let hi = 0;
+      for (let q = j; q >= Math.max(oldest, j - 3); q--) {
+        const qi = (q % cap) * COL_FIELDS;
+        lo += cols[qi + 2];
+        md += cols[qi + 3];
+        hi += cols[qi + 4];
+      }
+      sx.fillStyle = colColour(lo, md, hi);
       sx.fillRect((sw - (whole - j)) * dpr, y0 * dpr, dpr, Math.max(1, y1 - y0) * dpr);
     }
     st.upTo = whole;
@@ -119,33 +136,27 @@ export function BandWaveform() {
     ctx.restore();
 
     const visible = Math.min(pw, whole - oldest);
-    if (showLines && visible > 1) {
-      // Zero-phase one-pole smoothing (≈60 ms each way) on the linear level, then dB, drawn
-      // as a curve through the midpoints: steady, flowing lines instead of stepped noise.
-      const lv = levels.current.length >= visible ? levels.current : new Float32Array(pw + 8);
-      levels.current = lv;
-      const A = 0.15;
+    if (showLines) {
+      // Each point averages its own column with the 8 before it (≈80 ms, all already on
+      // screen), so a point is fixed the moment it appears and never reshapes afterwards.
+      const R = 8;
       ctx.lineJoin = "round";
-      ctx.lineCap = "round";
       for (let k = 0; k < 3; k++) {
-        for (let i = 0; i < visible; i++) {
-          const j = whole - 1 - i;
-          lv[i] = cols[(j % cap) * COL_FIELDS + 2 + k];
-        }
-        for (let i = 1; i < visible; i++) lv[i] += (lv[i - 1] - lv[i]) * (1 - A);
-        for (let i = visible - 2; i >= 0; i--) lv[i] += (lv[i + 1] - lv[i]) * (1 - A);
+        if (visible < 2) break;
         ctx.beginPath();
-        let px = pw - 1 - frac + 0.5;
-        let py = yDb(lv[0]);
-        ctx.moveTo(px, py);
-        for (let i = 1; i < visible; i++) {
+        for (let i = 0; i < visible; i++) {
+          let sum = 0;
+          let n = 0;
+          for (let j = whole - 1 - i; j >= Math.max(oldest, whole - 1 - i - R); j--) {
+            sum += cols[(j % cap) * COL_FIELDS + 2 + k];
+            n++;
+          }
           const x = pw - 1 - i - frac + 0.5;
-          const y = yDb(lv[i]);
-          ctx.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2);
-          px = x;
-          py = y;
+          const y = yDb(sum / n);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
         }
-        ctx.lineTo(px, py);
+        // Vivid, fully saturated lines with a thin dark edge so they stay crisp over the fill.
         ctx.strokeStyle = "rgba(0,0,0,0.55)";
         ctx.lineWidth = 4.2;
         ctx.stroke();

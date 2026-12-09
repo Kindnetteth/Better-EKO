@@ -186,7 +186,10 @@ export const useSound = create<SoundState>((set, get) => {
       const { fx, eq } = get();
       // An EQ that does nothing equals any other EQ that does nothing.
       const eqSame = same(eq, a.eq) || (!eqAudible(eq) && !eqAudible(a.eq));
-      return !same(fx, a.fx) || !eqSame;
+      // Likewise effects: switching off a stage that was doing nothing (Output at 0 dB on
+      // Original) is not a change.
+      const fxSame = same(fx, a.fx) || (!fxAudible(fx) && !fxAudible(a.fx));
+      return !fxSame || !eqSame;
     },
 
     apply: (id) => {

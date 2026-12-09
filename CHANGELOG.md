@@ -8,6 +8,13 @@ The project is pre-1.0 — the API and feature set are still settling.
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-09
+
+### Fixed
+
+- 3-band waveform: scrolls at a constant speed in whole screen pixels (no speed wobble, no shimmer), the level lines never reshape once drawn, and the fill colour no longer flickers column to column.
+- Sound profiles: switching off a stage that was doing nothing (Output at 0 dB on Original) no longer marks the profile as changed.
+
 ## [0.7.2] - 2026-12-09
 
 ### Fixed
@@ -20,7 +27,6 @@ The project is pre-1.0 — the API and feature set are still settling.
 
 - Sound editor: switching the Output card off now really bypasses it (no loudness levelling, no output gain).
 - History: plays are recorded even when the first poll after a track change arrives before the queue has caught up (seen on Windows).
-- 3-band waveform: the low/mid/high lines are smoothed properly and drawn as curves, so they flow instead of jittering.
 
 ## [0.7.0] - 2026-12-04
 

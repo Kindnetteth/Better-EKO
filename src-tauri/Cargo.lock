@@ -1389,7 +1389,7 @@ checksum = "91622ff5e7162018101f2fea40d6ebf4a78bbe5a49736a2020649edf9693679e"
 
 [[package]]
 name = "eko"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "base64 0.22.1",
  "eko-core",
@@ -1417,7 +1417,7 @@ dependencies = [
 
 [[package]]
 name = "eko-cli"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "base64 0.22.1",
  "crossterm",
@@ -1436,7 +1436,7 @@ dependencies = [
 
 [[package]]
 name = "eko-core"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -1462,7 +1462,7 @@ dependencies = [
 
 [[package]]
 name = "eko-net"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "md-5",
  "mockito",
